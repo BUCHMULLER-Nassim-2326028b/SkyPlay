@@ -32,6 +32,7 @@ describe('Metro animation lifecycle', () => {
               key={i}
               id={'tile-' + i}
               label="Tile"
+              intent="content"
               onPress={jest.fn()}
             >
               tile

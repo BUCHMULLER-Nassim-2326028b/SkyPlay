@@ -24,6 +24,10 @@ export const theme = {
     turnstile: 340,
     panorama: 300,
     rail: 280,
+    tileEntrance: 1100,
+    tileEntranceStagger: 70,
+    tileEntranceMaxDelay: 420,
+    tileEntranceOffset: 36,
     perspective: 900,
   },
   typography: {

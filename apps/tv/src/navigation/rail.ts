@@ -22,6 +22,7 @@ export type NavigationTarget =
   | 'extensions'
   | 'guide'
   | 'settings'
+  | 'collection'
   | 'search';
 
 /** Animation follows route semantics, never the appearance of a shortcut. */

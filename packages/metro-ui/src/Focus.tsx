@@ -18,9 +18,24 @@ import {theme} from './theme';
 import {useMotion} from './Motion';
 import {hasHorizontalNeighbor, hasNeighborAbove} from './FocusGeometry';
 import type {FocusDirection, FocusRect} from './FocusGeometry';
-import {NativeFocusSurface, nativeFocusFeedback} from './NativeFocusSurface';
+import {
+  NativeFocusSurface,
+  nativeFocusFeedback,
+  nativeControlFeedback,
+} from './NativeFocusSurface';
 
 export type FocusMemory = {current: Record<string, string>};
+/** One initial batch for the app session; page remounts cannot reopen it. */
+export class StartupEntrance {
+  private open = true;
+  constructor(private readonly group: string) {}
+  claim(group: string) {
+    return this.open && group === this.group;
+  }
+  close() {
+    this.open = false;
+  }
+}
 export type TileRect = FocusRect;
 type Target = React.ElementRef<typeof Pressable>;
 export interface FocusNavigator {
@@ -49,6 +64,14 @@ class NativeFocusRegistry implements FocusNavigator {
   };
   private barTarget: Target | null = null;
   private links = new Map<string, {left: number; right: number; up: number}>();
+  private entranceOrder = new Map<string, number>();
+  entranceIndex(id: string) {
+    const known = this.entranceOrder.get(id);
+    if (known !== undefined) return known;
+    const index = this.entranceOrder.size;
+    this.entranceOrder.set(id, index);
+    return index;
+  }
   dispose() {
     clearTimeout(this.notification);
     this.notification = undefined;
@@ -56,6 +79,7 @@ class NativeFocusRegistry implements FocusNavigator {
     this.primary.clear();
     this.rects.clear();
     this.links.clear();
+    this.entranceOrder.clear();
     this.boundaryTargets = {left: null, right: null};
     this.barTarget = null;
   }
@@ -218,6 +242,7 @@ type ScopeProps = {
   onGeometry?: () => void;
   enabled?: boolean;
   nativeGeometry?: boolean;
+  startupEntrance?: StartupEntrance;
 };
 const FocusContext = createContext<
   (ScopeProps & {registry: NativeFocusRegistry}) | null
@@ -339,8 +364,21 @@ export function MetroTile({
   const [outlineVisible, setOutlineVisible] = useState(false);
   const scaleTarget = useRef(1);
   const tileFocused = focused && variant === 'tile' && scope?.enabled !== false;
-  const nativeFeedback = nativeFocusFeedback && variant === 'tile';
+  const nativeFeedback =
+    nativeFocusFeedback && (variant === 'tile' || nativeControlFeedback);
   const Surface = nativeFeedback ? NativeFocusSurface! : Animated.View;
+  const entranceIndex =
+    variant === 'tile' ? scope?.registry.entranceIndex(id) ?? 0 : 0;
+  const startupEntrance = scope?.startupEntrance;
+  const [entranceAllowed] = useState(
+    () =>
+      variant === 'tile' && startupEntrance?.claim(scope?.group ?? '') === true,
+  );
+  useEffect(() => {
+    // All tiles in this committed batch have already claimed their entrance.
+    // Keep each claim stable while closing the session to all future mounts.
+    if (entranceAllowed) startupEntrance?.close();
+  }, [entranceAllowed, startupEntrance]);
   useEffect(() => {
     if (nativeFeedback) return;
     if (!motion) {
@@ -423,8 +461,8 @@ export function MetroTile({
     if (scope?.enabled === false || activation.current) {
       return;
     }
-    measure();
     const rotates = intent === 'content';
+    if (rotates) measure();
     const commit = () => {
       scope?.onActivate?.(id, rotates ? rect.current : undefined);
       onPress();
@@ -473,8 +511,21 @@ export function MetroTile({
       {...(nativeFeedback
         ? {
             feedbackEnabled: focusable && scope?.enabled !== false,
+            feedbackStyle: variant === 'tile' ? 'tile' : 'control',
             motionEnabled: motion,
             frameColor: theme.colors.focus,
+            focusColor: theme.colors.blue,
+            ...(nativeControlFeedback
+              ? {
+                  entranceActive: entranceAllowed,
+                  entranceDelay: Math.min(
+                    entranceIndex * theme.motion.tileEntranceStagger,
+                    theme.motion.tileEntranceMaxDelay,
+                  ),
+                  entranceDuration: theme.motion.tileEntrance,
+                  entranceOffset: theme.motion.tileEntranceOffset,
+                }
+              : {}),
           }
         : {})}
       style={[
@@ -540,7 +591,7 @@ export function MetroTile({
           if (!nativeFeedback) setFocused(false);
           onBlurred?.();
         }}
-        onPressIn={() => measure()}
+        onPressIn={intent === 'content' ? () => measure() : undefined}
         onPress={activate}
         style={[
           styles.pressable,

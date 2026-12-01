@@ -2,7 +2,7 @@
 export const fr = {
   hubs: {
     home: 'accueil',
-    live: 'TV',
+    live: 'tv',
     movies: 'films',
     series: 'séries',
     catalog: 'catalogue',
@@ -32,7 +32,7 @@ export const fr = {
   emptyTitle: 'tout commence par une source.',
   emptySubtitle:
     'Activez SkyPlay Studio dans les extensions pour explorer le catalogue de démonstration.',
-  loading: 'Ouverture de votre univers…',
+  loading: 'Chargement…',
   error: 'Une source est momentanément indisponible.',
   retry: 'Réessayer',
   movie: 'Film',
@@ -71,12 +71,37 @@ export const fr = {
   all: 'tout',
   clearFilters: 'Afficher tout',
   filmsTitle: 'une autre histoire',
+  categoryMoviesTitle: 'votre soirée cinéma',
+  categorySeriesTitle: 'la suite vous attend',
+  categoryServices: 'vos services',
+  categoryFullCatalog: 'catalogue entier',
+  categoryResumeDemo: 'reprendre · démo',
+  categoryDiscovery: 'à découvrir',
+  categoryAnotherWorld: 'pour changer d’air',
+  categoryAnotherStory: 'une autre histoire',
+  categoryDemoNotice: 'Reprise et suggestions de démonstration',
+  categoryRecommendationsEmpty:
+    'Les autres titres de vos services apparaîtront ici.',
+  categoryCount: (count: number, category: 'movies' | 'series') =>
+    `${count} ${
+      category === 'movies'
+        ? count === 1
+          ? 'film'
+          : 'films'
+        : count === 1
+        ? 'série'
+        : 'séries'
+    }`,
+  categoryServiceCount: (count: number) =>
+    `${count} service${count === 1 ? '' : 's'} disponible${
+      count === 1 ? '' : 's'
+    }`,
   seriesTitle: 'encore un épisode',
   catalogTitle: 'tous vos univers',
   liveTitle: 'en ce moment',
   liveDemo: 'Chaînes fictives - Guide de démonstration',
   next: 'Ensuite',
-  settingsTitle: 'à votre façon',
+  settingsTitle: 'paramètres',
   reducedMotion: 'Animations réduites',
   fullMotion: 'Animations complètes',
   motionDescription:
@@ -84,7 +109,7 @@ export const fr = {
   focusDebug: 'Diagnostic du focus',
   on: 'Activé',
   off: 'Désactivé',
-  version: 'SkyPlay 0.1.0 · Android TV · SDK 0.1.0',
+  version: 'SkyPlay 0.1.0',
   sessionNotice:
     'Les favoris et paramètres de cette première tranche sont conservés pendant la session.',
   arrows: 'Se déplacer',

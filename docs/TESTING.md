@@ -1,5 +1,27 @@
 # Validation réellement exécutée
 
+## Hubs Films et Séries — 2 décembre 2026
+
+TypeScript et lint passent. Les **58 tests des 9 suites** passent après adaptation des parcours de filtres à leur nouvel emplacement : huit suites passent dans l'exécution complète, puis les 19 tests de parcours applicatifs passent dans leur exécution ciblée après correction des tests. Les scénarios de focus modélisent l'arrivée du focus natif avant l'activation d'un filtre ; les mocks ne produisent pas automatiquement cet événement.
+
+Les nouveaux tests vérifient la séparation Films/Séries, la sélection d'autres genres sans répéter la tuile centrale, les catégories vides et une grille commune sans chevauchement ni débordement. Les parcours vérifient le vrai accès aux extensions, l'ouverture des catalogues dédiés, le filtre Animation des films, son maintien après une fiche, la mémoire distincte du catalogue et du hub et le retour à l'accès Services des séries. Les anciens parcours de filtre auxiliaire utilisent le hub Catalogue, où les filtres restent présents. Les six groupes du rail et leurs mémoires restent vérifiés.
+
+Aucune compilation, aucun bundle ni preview ne sont exécutés conformément à la consigne utilisateur. Le nouveau graphe d'import reste donc à valider par bundle et le rendu sur Android TV reste à vérifier dans un nouvel APK : proportions, titres longs, contours, D-pad entre les cinq tuiles et franchissement entre catégories. La reprise reste explicitement une démonstration, sans historique ni progression inventés. Voir [ADR 0011](adr/0011-curated-media-hubs.md).
+
+## Dernière révision — outils natifs, catégories et entrée des tuiles
+
+Le focus de catégorie est désormais un souligné bleu natif sous un texte actif blanc, avec le même rendu dans le moteur React de repli. Aucun test visuel natif de ce changement n'est exécuté ; après reconstruction, vérifier le suivi immédiat du trait aux flèches et sa disparition lorsque le focus quitte la barre.
+
+`npm run typecheck`, `npm run lint` et `npm test` réussissent : **8 suites / 53 tests**. Les nouveaux tests couvrent les commandes `text` et `control` avec retour visuel natif déclaré, une activation unique sans mesure de géométrie, le repli JS des anciens APK et un focus d'outil arrivant avant la mise à jour JS de la barre. Le panneau global suspend les commandes sous-jacentes et préserve la mémoire de tuile ; Paramètres reste un écran React accessible depuis ces outils. Les tests de catégories écartent les événements périmés et évitent une seconde restauration après la sélection native.
+
+L'entrée est réservée au premier affichage de l'accueil lors du lancement de l'application : slide vers le haut de 36 unités en 1100 ms, sans zoom, décalages de 70 ms plafonnés à 420 ms. Le test vérifie le premier lot de tuiles, la fermeture du verrou de session, les délais individuels, l'absence de paramètre de zoom, la mémoire intacte et l'absence d'autorisation sur une autre catégorie puis après remontage de l'accueil. Il vérifie aussi l'exclusion des commandes et le passage de la préférence d'animations réduites au moteur Android. Aucune animation JS par frame ne pilote ces retours visuels. Le test sous mocks ne valide pas le rendu ni le cycle effectif du ValueAnimator Kotlin.
+
+À la demande de l'utilisateur, **aucun bundle Android, aucune compilation Kotlin/APK ni installation** ne sont exécutés pour cette révision. Le graphe d'import a changé ; sa validation par bundle est donc reportée avec la compilation. Les APK de `artifacts/releases` contiennent toujours la révision précédente. Aucun gain chiffré sur TCL ni parcours natif de cette révision n'est revendiqué.
+
+Le correctif du flash avant le slide est exclusivement Kotlin : blocage du premier dessin jusqu'aux propriétés initiales, masquage du fond et des enfants pendant le décalage, puis révélation par l'animateur. Les tests JS ne peuvent pas vérifier ce premier frame Android. Après reconstruction, contrôler particulièrement une ouverture à froid, les tuiles dont le délai atteint 420 ms, les animations réduites et une interruption : aucune tuile ne doit être visible à sa position finale avant son slide, ni rester masquée après annulation. Aucun enregistrement ou résultat natif de ce correctif n'est revendiqué ici.
+
+Après reconstruction : vérifier Haut/Haut rapides vers les outils, maintien Gauche/Droite, Bas vers la barre puis la tuile mémorisée, fermeture du panneau sur le dernier outil et un seul aplat de sélection. L'arrivée flottante doit se jouer une fois au démarrage et rester absente des slides de catégories, recherches, retours de fiches et remontages de l'accueil. Vérifier son interruption, les animations réduites et l'absence de conflit avec le grow et la rotation d'une fiche sur la TCL 55C731 Android 11. Voir [ADR 0010](adr/0010-native-command-feedback.md).
+
 ## Dernière révision — réactivité des tuiles et effacement du cadre natif
 
 TypeScript, lint et bundle Android passent, avec **6 suites / 46 tests**. Le nouveau parcours de 30 cibles vérifie l'absence de mesure native pendant le déplacement, la mémoire exacte, la demande de focus et la mesure du centre uniquement à l'appui. Les tests de fondu et d'interruption JS continuent à vérifier le moteur de repli.

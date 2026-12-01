@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import {
   FocusScope,
+  StartupEntrance,
   HubPanorama,
   MetroTile,
   MetroIcon,
@@ -35,6 +36,8 @@ import { fr } from '../configuration/strings';
 import type { Hub } from '../configuration/strings';
 import { HomeScreen } from '../screens/HomeScreen';
 import { CatalogScreen } from '../screens/CatalogScreen';
+import { CategoryHubScreen } from '../screens/CategoryHubScreen';
+import type { MediaCategory } from '../screens/categoryHub';
 import { DetailsScreen } from '../screens/DetailsScreen';
 import { ExtensionsScreen } from '../screens/ExtensionsScreen';
 import { LiveScreen } from '../screens/LiveScreen';
@@ -47,8 +50,9 @@ import {
   parseCategorySelection,
 } from '../navigation/NativeCategoryBar';
 import type { CategorySelection } from '../navigation/NativeCategoryBar';
+import { NativeTools, nativeToolNavigation } from '../navigation/NativeTools';
 import { HUBS, HubRail, navigationEffect } from '../navigation/rail';
-import type { FocusZone } from '../navigation/rail';
+import type { FocusZone, HubPosition } from '../navigation/rail';
 import { acceptsFocus } from '../navigation/focusIntent';
 import type { FocusIntent } from '../navigation/focusIntent';
 
@@ -56,12 +60,16 @@ type Point = { x: number; y: number };
 type Route = (
   | { kind: 'hub'; hub: Hub }
   | { kind: 'detail'; item: CatalogItem }
+  | { kind: 'collection'; category: MediaCategory }
   | { kind: 'extensions' | 'guide' | 'settings' | 'search' }
 ) & { origin?: Point };
 const hubs = HUBS;
+const ToolsSurface = nativeToolNavigation ? NativeTools! : View;
 const keyOfRoute = (route: Route) =>
   route.kind === 'hub'
     ? route.hub
+    : route.kind === 'collection'
+    ? `collection-${route.category}`
     : route.kind === 'detail'
     ? 'detail-' + route.item.key
     : route.kind;
@@ -92,6 +100,7 @@ function Clock() {
 }
 
 export default function SkyPlayApp() {
+  const [startupEntrance] = useState(() => new StartupEntrance('home'));
   const [manager] = useState(() => {
     const instance = new PluginManager();
     instance.register(new MockPlugin());
@@ -111,6 +120,10 @@ export default function SkyPlayApp() {
     height: 490,
   });
   const [rail] = useState(() => new HubRail());
+  const collectionPositions = useRef<Record<MediaCategory, HubPosition>>({
+    movies: { genre: fr.all, query: '', scrollOffset: 0 },
+    series: { genre: fr.all, query: '', scrollOffset: 0 },
+  });
   const navigator = useRef<FocusNavigator | null>(null);
   const interaction = useRef(0);
   const barRef = useRef<View>(null);
@@ -171,6 +184,7 @@ export default function SkyPlayApp() {
   activeRouteKey.current = routeKey;
   const push = useCallback(
     (next: Route) => {
+      startupEntrance.close();
       setFocusLayer('content');
       pendingFocus.current = { group: keyOfRoute(next), zone: 'content' };
       contentDestination.current = null;
@@ -187,7 +201,7 @@ export default function SkyPlayApp() {
       }
       setRoutes(old => [...old, { ...next, origin: source }]);
     },
-    [setDownTarget],
+    [setDownTarget, startupEntrance],
   );
   const back = useCallback(() => {
     if (menuOpenRef.current) {
@@ -252,6 +266,7 @@ export default function SkyPlayApp() {
     barRevisionRef.current = revision;
     setBarRevision(revision);
     if (route.kind !== 'hub' || menuOpenRef.current) return;
+    startupEntrance.close();
     pendingFocus.current = null;
     contentDestination.current = null;
     setDownTarget(undefined);
@@ -309,6 +324,7 @@ export default function SkyPlayApp() {
     if (route.kind === 'hub' && next === hub) {
       return;
     }
+    startupEntrance.close();
     setDirection(hubs.indexOf(next) >= hubs.indexOf(hub) ? 1 : -1);
     transitionCancel.current?.();
     activationOrigin.current = undefined;
@@ -347,7 +363,7 @@ export default function SkyPlayApp() {
               page === 'movies'
                 ? item.type === 'movie'
                 : item.type === 'series',
-            )?.key) ?? 'genre-tout';
+            )?.key) ?? `${page}-services`;
   const initial =
     route.kind === 'detail'
       ? 'detail-primary'
@@ -357,6 +373,11 @@ export default function SkyPlayApp() {
       ? 'settings-motion'
       : route.kind === 'search'
       ? 'header-back'
+      : route.kind === 'collection'
+      ? snapshot.items.find(
+          item =>
+            item.type === (route.category === 'movies' ? 'movie' : 'series'),
+        )?.key ?? 'empty-extensions'
       : route.kind === 'guide'
       ? snapshot.channels[0]?.key ?? 'empty-extensions'
       : initialForHub(hub);
@@ -398,6 +419,7 @@ export default function SkyPlayApp() {
       id === 'header-menu';
     if (
       tool &&
+      !nativeToolNavigation &&
       route.kind === 'hub' &&
       rail.focused.zone === 'content' &&
       !pendingFocus.current
@@ -632,6 +654,19 @@ export default function SkyPlayApp() {
     content = (
       <LiveScreen channels={snapshot.channels} guide extensions={extensions} />
     );
+  } else if (route.kind === 'collection') {
+    content = (
+      <CatalogScreen
+        items={snapshot.items}
+        mode={route.category}
+        position={collectionPositions.current[route.category]}
+        restoreFocus={() => {
+          pendingFocus.current = { group: routeKey, zone: 'content' };
+        }}
+        open={open}
+        extensions={extensions}
+      />
+    );
   } else if (route.kind === 'search') {
     content = (
       <CatalogScreen
@@ -663,6 +698,7 @@ export default function SkyPlayApp() {
             direction={inputDirection}
             enabled={!menuOpen}
             nativeGeometry
+            startupEntrance={startupEntrance}
             autoRestore={false}
             navigatorRef={pageNavigators.current.get(page)!}
             onGeometry={() => {
@@ -716,6 +752,16 @@ export default function SkyPlayApp() {
           channels={snapshot.channels}
           guide={false}
           extensions={extensions}
+        />
+      );
+    } else if (page === 'movies' || page === 'series') {
+      return (
+        <CategoryHubScreen
+          items={snapshot.items}
+          category={page}
+          open={open}
+          services={extensions}
+          catalog={() => push({ kind: 'collection', category: page })}
         />
       );
     } else {
@@ -781,13 +827,21 @@ export default function SkyPlayApp() {
                     <View style={styles.brand}>
                       <Copy style={styles.brandName}>skyplay</Copy>
                     </View>
-                    <View style={styles.tools}>
+                    <ToolsSurface
+                      testID="header-tools"
+                      style={styles.tools}
+                      {...(nativeToolNavigation
+                        ? { navigationEnabled: !menuOpen }
+                        : {})}
+                    >
                       <MetroTile
                         id="header-menu"
                         focusRef={menuButtonRef}
                         variant="text"
                         rememberFocus={false}
-                        focusable={focusLayer !== 'content'}
+                        focusable={
+                          nativeToolNavigation || focusLayer !== 'content'
+                        }
                         label={fr.navigation}
                         onPress={openMenu}
                         style={styles.tool}
@@ -800,7 +854,9 @@ export default function SkyPlayApp() {
                       <MetroTile
                         id="header-search"
                         focusRef={searchButtonRef}
-                        focusable={focusLayer !== 'content'}
+                        focusable={
+                          nativeToolNavigation || focusLayer !== 'content'
+                        }
                         variant="text"
                         rememberFocus={false}
                         label={fr.search}
@@ -817,7 +873,9 @@ export default function SkyPlayApp() {
                       <MetroTile
                         id="header-settings"
                         focusRef={settingsButtonRef}
-                        focusable={focusLayer !== 'content'}
+                        focusable={
+                          nativeToolNavigation || focusLayer !== 'content'
+                        }
                         variant="text"
                         rememberFocus={false}
                         label={fr.settings}
@@ -832,7 +890,7 @@ export default function SkyPlayApp() {
                         </View>
                       </MetroTile>
                       <Clock />
-                    </View>
+                    </ToolsSurface>
                   </View>
                   <HubBar
                     enabled={!menuOpen}

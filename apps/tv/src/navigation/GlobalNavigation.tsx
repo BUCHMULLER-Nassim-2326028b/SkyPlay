@@ -44,6 +44,7 @@ export function GlobalNavigation({
             initial={'global-nav-' + active}
             direction={{ current: 'down' }}
             navigatorRef={navigator}
+            nativeGeometry
             autoRestore={false}
             acceptFocus={id => wanted.current === null || id === wanted.current}
             onFocus={() => {

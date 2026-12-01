@@ -12,19 +12,23 @@ Jost est embarquée hors ligne : Thin 200 pour les grandes catégories et pages,
 
 Les illustrations originales utilisent un canvas 480 × 270 ajusté en cover. Leur découpage ne coupe pas le cadre de focus. Les icônes partagent un espace 64 × 64. Les titres sont bornés et le catalogue réserve 62 unités à ses bandeaux de texte.
 
+Films et Séries reprennent la composition Metro de la référence : deux accès carrés à gauche, grande tuile centrale de reprise de démonstration et deux recommandations horizontales à droite. `categoryHub.ts` fournit une grille de six colonnes et deux rangées sur 1104 unités, à gouttière de 8. Le centre occupe 3 × 2 cellules ; chaque recommandation 2 × 1. Les sections laissent de l'air au-dessus des visuels et utilisent Jost légère. Le bleu marque les services, le badge de reprise et l'action de la tuile centrale ; le catalogue est gris, les illustrations gardent leurs propres couleurs. Aucun défilement automatique ou nouvelle animation de catégorie n'est ajouté. Voir ADR 0011.
+
 ## Sélection
 
 Le cadre blanc de 2 unités, placé 4 unités à l’extérieur, est réservé aux tuiles. Il apparaît en 90 ms et disparaît en 70 ms ; une nouvelle sélection annule une sortie périmée. La tuile sélectionnée grandit légèrement à 1,015 en 110 ms et passe à un zIndex de 100. Le cadre suit la tuile ; le layout ne change pas. Aucun tilt ni parallax TV natif. La réduction des animations applique immédiatement la taille et l’opacité finales.
 
 Sur Android, SkyPlayFocusView prend en charge ce retour visuel directement au changement de focus natif : cadre dessiné dans le canvas, échelle native et élévation sans ombre. Le focus n'attend pas un rendu JS pour devenir visible. L'événement global de fenêtre efface l'ancien cadre, y compris lors d'un transfert entre descendants d'un ancêtre commun. Le moteur JS avec zIndex reste le repli des autres rendus. Voir ADR 0009.
 
-Les commandes et filtres utilisent un aplat de focus, sans cadre blanc ni grow. Les catégories restent une seule cible de focus ; la catégorie active est blanche, et verte lorsque la barre porte le focus.
+Les commandes et filtres utilisent un aplat de focus, sans cadre blanc ni grow. Sur le nouveau moteur Android, cet aplat est peint directement par SkyPlayFocusView, sans attendre un rendu React. Les catégories restent une seule cible de focus ; la catégorie active reste blanche et reçoit un souligné bleu de 2 unités lorsque la barre porte le focus. Les autres catégories restent grises. Le souligné suit directement la sélection native, sans changement de dimensions ni aller-retour JavaScript. Les accents d'interface utilisent le bleu du thème.
+
+Les trois outils de l'en-tête sont composés en React et parcourus par SkyPlayToolsView en Kotlin. Haut depuis la barre rejoint le dernier outil utilisé, Gauche/Droite restent dans la rangée, Bas revient à la barre. La recherche spatiale utilise le focus Android réel pour autoriser cette zone ; les appuis rapides n'attendent pas la mise à jour JS. Les restaurations explicites et le panneau global restent coordonnés par l'application. Voir ADR 0010 ; la validation de cette révision sur appareil est en attente.
 
 Le voile translucide ajouté automatiquement par Android est désactivé dans le thème et au changement de focus natif (API 26+). Le cadre applicatif et les aplats de commandes sont conservés.
 
 Les fiches sont autonomes, sans en-tête du dashboard ni barre des catégories. Navigation et la touche Menu ouvrent le panneau global ; Retour le ferme avant de quitter la fiche. Le panneau entre par un slide, retient le focus et rend la sélection exacte à la fermeture sans remonter le contenu. Les listes Films et Séries restent dans le rail continu. Voir ADR 0008.
 
-Le parcours est divisé en trois zones : contenu, barre des catégories, outils. Rechercher et Paramètres sont non focusables nativement dans la zone de contenu ; Haut doit d’abord rejoindre la barre, puis Haut donne accès aux outils. Bas redescend vers la barre puis la tuile principale mémorisée. Les filtres sont des cibles auxiliaires, accessibles verticalement ou dans leur rangée ; une traversée horizontale entre groupes vise uniquement une tuile ou une action réelle. Les filtres ne remplacent pas la cible principale mémorisée.
+Le parcours est divisé en trois zones : contenu, barre des catégories, outils. Sur le nouveau moteur, Rechercher et Paramètres sont exclus de la recherche spatiale native dans le contenu ; les restaurations explicites restent possibles. Haut doit d’abord rejoindre la barre, puis Haut donne accès aux outils. Bas redescend vers la barre puis la tuile principale mémorisée. Les filtres sont des cibles auxiliaires, accessibles verticalement ou dans leur rangée ; une traversée horizontale entre groupes vise uniquement une tuile ou une action réelle. Les filtres ne remplacent pas la cible principale mémorisée.
 
 Une bibliothèque vide reste accessible grâce à l’action réelle « Explorer le catalogue ». Un résultat vide propose « Afficher tout » pour réinitialiser effectivement les filtres. Ni un titre ni un conteneur vide ne devient un faux point d’entrée sélectionnable.
 
@@ -51,6 +55,14 @@ La préférence native initiale est consommée au premier focus. Les mesures d�
 Les scopes applicatifs laissent la géométrie à Android : les déplacements ne remesurent pas toutes les tuiles et ne recalculent pas les voisins en JS. Les registres conservent les références nécessaires au retour exact. La destination Bas de la barre est actualisée dans son propre composant, sans relancer le rendu du dashboard entier.
 
 ## Autres animations et limites
+
+Uniquement au démarrage de l'application, les tuiles du premier affichage de l'accueil arrivent séparément : slide vers le haut de 36 unités en 1100 ms, sans zoom, sur la courbe `(0.2, 0, 0.2, 1)`. Leurs départs sont espacés de 70 ms, plafonnés à 420 ms, pour un ensemble d'environ 1,52 seconde. Le mouvement démarre doucement puis ralentit progressivement. Les commandes, filtres et catégories n'ont pas cette arrivée.
+
+Un verrou StartupEntrance partagé par l'application autorise uniquement le premier lot de tuiles de l'accueil. Les tuiles de ce lot conservent leur autorisation jusqu'à la fin du mouvement ; le verrou est ensuite fermé à tout nouveau montage. Un slide de catégorie, un Retour, une recherche, une modification de filtre ou un remontage de l'accueil ne relance jamais l'effet pendant cette session. Un nouveau lancement de l'application crée un nouveau verrou. Il ne s'agit pas d'une animation à chaque premier passage dans une catégorie.
+
+SkyPlayFocusView anime uniquement translationY pour l'arrivée sur le thread UI Android. L'échelle reste réservée au léger grow du focus et n'est jamais modifiée par ce slide. Un démontage ou l'activation des animations réduites annule les callbacks et termine proprement l'arrivée. Un garde natif empêche également de réarmer une surface consommée après rattachement ou changement de propriété. La réduction des animations affiche directement l'état final et ne reporte pas l'effet à sa désactivation. Les APK antérieurs conservent leur comportement jusqu'à reconstruction ; le rendu natif reste à vérifier sur appareil.
+
+Le premier dessin attend les propriétés initiales. Une tuile autorisée pour l'arrivée est entièrement masquée, fond inclus, avant le premier frame et pendant son décalage. Son opacité monte avec la progression du slide ; elle n'est jamais montrée une première fois à sa position finale. Une tuile sans arrivée ou avec animations réduites est visible directement. Le masquage ne change ni le layout ni la capacité de focus.
 
 Seule la fiche de contenu déclenche une rotation : départ de tuile de 0 à 48° en 160 ms, puis ouverture depuis son centre mesuré de ±32° à 0° en 340 ms. Retour réutilise cette origine. La perte de focus ou Retour peut annuler le départ ; une complétion périmée ne navigue pas. Les catégories et outils utilisent un slide.
 

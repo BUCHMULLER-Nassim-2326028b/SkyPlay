@@ -100,14 +100,13 @@ export function HubBar({
                 style={[
                   styles.label,
                   !nativeCategoryBar && hub === active && styles.active,
-                  !nativeCategoryBar &&
-                    hub === active &&
-                    focused &&
-                    styles.barActive,
                 ]}
               >
                 {fr.hubs[hub]}
               </Copy>
+              {!nativeCategoryBar && hub === active && focused && (
+                <View pointerEvents="none" style={styles.underline} />
+              )}
             </Pressable>
           ))}
         </Pressable>
@@ -118,8 +117,15 @@ export function HubBar({
 const styles = StyleSheet.create({
   navigation: { marginTop: 24, marginBottom: 34, height: 62 },
   rail: { flex: 1, flexDirection: 'row', gap: 28, alignItems: 'center' },
-  labelButton: { paddingHorizontal: 2, paddingVertical: 4 },
+  labelButton: { paddingHorizontal: 2, paddingTop: 4, paddingBottom: 6 },
   label: { fontSize: 36, fontWeight: '200', color: theme.colors.dim },
   active: { color: theme.colors.text },
-  barActive: { color: theme.colors.accent },
+  underline: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    bottom: 0,
+    height: 2,
+    backgroundColor: theme.colors.accent,
+  },
 });

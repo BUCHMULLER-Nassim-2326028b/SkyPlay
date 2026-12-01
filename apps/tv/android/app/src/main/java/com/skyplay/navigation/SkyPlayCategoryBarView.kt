@@ -1,6 +1,8 @@
 package com.skyplay.navigation
 
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
@@ -31,11 +33,17 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
   var acknowledgedRevision = 0
   var activeColor = 0
   var selectedColor = 0
+    set(value) { field = value; invalidate() }
   var inactiveColor = 0
   private var activeGroup = ""
   private var revision = 0
   private var rail = WeakReference<SkyPlayRailView>(null)
   private var labels = emptyMap<String, TextView>()
+  private val underline = Paint()
+  private val underlineBounds = Rect()
+  private val density = resources.displayMetrics.density
+  private var paintedGroup = ""
+  private var underlineFocused = false
   private class LabelTint(var color: Int) : CharacterStyle(), UpdateAppearance {
     override fun updateDrawState(paint: TextPaint) { paint.color = color }
   }
@@ -87,8 +95,13 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
   }
 
   private fun paintLabels(focused: Boolean) {
+    if (paintedGroup != activeGroup || underlineFocused != focused) {
+      paintedGroup = activeGroup
+      underlineFocused = focused
+      invalidate()
+    }
     for ((key, label) in labels) {
-      val color = if (key != activeGroup) inactiveColor else if (focused) selectedColor else activeColor
+      val color = if (key != activeGroup) inactiveColor else activeColor
       val state = labelStates[label]
       if (state != null && state.text === label.text) {
         if (state.tint.color != color) {
@@ -125,6 +138,10 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (!hasFocus() || groups.isEmpty()) return super.dispatchKeyEvent(event)
     val horizontal = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+    if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+      if (event.action == KeyEvent.ACTION_DOWN) SkyPlayToolsView.focusToolsFor(this)
+      return true
+    }
     if (!horizontal && event.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return super.dispatchKeyEvent(event)
     if (event.action == KeyEvent.ACTION_DOWN) {
       if (!horizontal) {
@@ -159,6 +176,14 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
   override fun dispatchDraw(canvas: Canvas) {
     paintLabels(hasFocus())
     super.dispatchDraw(canvas)
+    if (!underlineFocused) return
+    val label = labels[activeGroup] ?: return
+    label.getDrawingRect(underlineBounds)
+    offsetDescendantRectToMyCoords(label, underlineBounds)
+    val thickness = 2f * density
+    val top = (underlineBounds.bottom + 4f * density).coerceAtMost(height - thickness)
+    underline.color = selectedColor
+    canvas.drawRect(underlineBounds.left.toFloat(), top, underlineBounds.right.toFloat(), top + thickness, underline)
   }
 
   override fun onDetachedFromWindow() {

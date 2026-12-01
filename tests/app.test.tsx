@@ -160,14 +160,16 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('global panel returns to an auxiliary filter without overwriting the primary entry', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'nav-movies').props.onPress());
+    await act(async () => pressable(tree, 'nav-catalog').props.onPress());
     await act(async () =>
       pressable(
         tree,
         'org.skyplay.mock.default/les-heures-bleues',
       ).props.onFocus(),
     );
-    await act(async () => pressable(tree, 'genre-Animation').props.onFocus());
+    await act(async () =>
+      pressable(tree, 'genre-Documentaire').props.onFocus(),
+    );
     await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
     expect(
       tree.root.findAll(
@@ -176,29 +178,93 @@ describe('TV application flows under native Jest mocks', () => {
     ).toBe(false);
     await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
     const scope = tree.root.findAll(
-      (node) => node.props.group === 'movies' && node.props.navigatorRef,
+      (node) => node.props.group === 'catalog' && node.props.navigatorRef,
     )[0]!;
     const request = jest
       .spyOn(scope.props.navigatorRef.current, 'request')
       .mockReturnValue(true);
     await act(async () => scope.props.onGeometry());
-    expect(request).toHaveBeenCalledWith('genre-Animation');
-    expect(scope.props.memory.current.movies).toBe(
+    expect(request).toHaveBeenCalledWith('genre-Documentaire');
+    expect(scope.props.memory.current.catalog).toBe(
       'org.skyplay.mock.default/les-heures-bleues',
     );
   });
   test('filters are auxiliary targets and cannot replace the remembered primary tile', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'nav-movies').props.onPress());
+    await act(async () => pressable(tree, 'nav-catalog').props.onPress());
     const id = 'org.skyplay.mock.default/les-heures-bleues';
     await act(async () => pressable(tree, id).props.onFocus());
-    const filter = pressable(tree, 'genre-Animation');
+    const filter = pressable(tree, 'genre-Documentaire');
     expect(filter.props.nativeID).toContain('skyplay-focus-filter-');
     await act(async () => filter.props.onFocus());
     const scope = tree.root.findAll(
+      (node) => node.props.group === 'catalog' && node.props.navigatorRef,
+    )[0]!;
+    expect(scope.props.memory.current.catalog).toBe(id);
+  });
+  test('movie hub opens its complete filtered catalog and restores both catalog state and hub selection', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'nav-movies').props.onPress());
+    expect(pressable(tree, 'movies-services')).toBeDefined();
+    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeUndefined();
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues').props
+        .accessibilityLabel,
+    ).toContain(fr.categoryResumeDemo);
+    await act(async () => pressable(tree, 'movies-catalog').props.onFocus());
+    await act(async () => pressable(tree, 'movies-catalog').props.onPress());
+    expect(tree.root.findAllByType(HubPanorama)).toHaveLength(0);
+    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeUndefined();
+    await act(async () =>
+      pressable(
+        tree,
+        'org.skyplay.mock.default/les-heures-bleues',
+      ).props.onFocus(),
+    );
+    await act(async () => pressable(tree, 'genre-Animation').props.onPress());
+    const film = 'org.skyplay.mock.default/voyage-lunaire';
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
+    ).toBeUndefined();
+    await act(async () => pressable(tree, film).props.onFocus());
+    await act(async () => pressable(tree, film).props.onPress());
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(
+      pressable(tree, 'genre-Animation').props.accessibilityState.selected,
+    ).toBe(true);
+    expect(pressable(tree, film)).toBeDefined();
+    const collection = tree.root.findAll(
+      (node) =>
+        node.props.group === 'collection-movies' && node.props.navigatorRef,
+    )[0]!;
+    expect(collection.props.memory.current['collection-movies']).toBe(film);
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('movies');
+    const hubScope = tree.root.findAll(
       (node) => node.props.group === 'movies' && node.props.navigatorRef,
     )[0]!;
-    expect(scope.props.memory.current.movies).toBe(id);
+    expect(hubScope.props.memory.current.movies).toBe('movies-catalog');
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
+    ).toBeDefined();
+  });
+  test('series services open the real extension manager and the series catalog excludes movies', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'nav-series').props.onPress());
+    await act(async () => pressable(tree, 'series-services').props.onFocus());
+    await act(async () => pressable(tree, 'series-services').props.onPress());
+    expect(pressable(tree, 'toggle-org.skyplay.mock.default')).toBeDefined();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('series');
+    const scope = tree.root.findAll(
+      (node) => node.props.group === 'series' && node.props.navigatorRef,
+    )[0]!;
+    expect(scope.props.memory.current.series).toBe('series-services');
+    await act(async () => pressable(tree, 'series-catalog').props.onPress());
+    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeDefined();
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
+    ).toBeUndefined();
   });
   test('toolbar and incidental bar focus cannot cancel a tile handoff or overwrite its memory', async () => {
     jest.spyOn(Native, 'findNodeHandle').mockReturnValue(42);
@@ -311,7 +377,7 @@ describe('TV application flows under native Jest mocks', () => {
     )[0]!;
     expect(scope.props.memory.current.home).toBe('hero');
   });
-  test('remote arrows change categories without OK and retain their filters', async () => {
+  test('remote arrows change category hubs without OK and retain their selected content', async () => {
     let remote: Parameters<typeof TVEventHandler.addListener>[0] | undefined;
     const addListener = TVEventHandler.addListener.bind(TVEventHandler);
     jest.spyOn(TVEventHandler, 'addListener').mockImplementation((callback) => {
@@ -331,20 +397,18 @@ describe('TV application flows under native Jest mocks', () => {
     expect(bar().props.accessibilityValue.text).toBe(fr.hubs.live);
     await act(async () => remote?.({eventType: 'right', eventKeyAction: 1}));
     expect(bar().props.accessibilityValue.text).toBe('films');
-    await act(async () => pressable(tree, 'genre-Animation').props.onPress());
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
-    ).toBeUndefined();
+    await act(async () => bar().props.onFocus());
+    const selected = 'org.skyplay.mock.default/voyage-lunaire';
+    await act(async () => pressable(tree, selected).props.onFocus());
+    await act(async () => bar().props.onFocus());
     await act(async () => remote?.({eventType: 'right', eventKeyAction: 1}));
     expect(bar().props.accessibilityValue.text).toBe('séries');
     await act(async () => remote?.({eventType: 'left', eventKeyAction: 1}));
     expect(bar().props.accessibilityValue.text).toBe('films');
-    expect(
-      pressable(tree, 'genre-Animation').props.accessibilityState.selected,
-    ).toBe(true);
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
-    ).toBeUndefined();
+    const scope = tree.root.findAll(
+      (node) => node.props.group === 'movies' && node.props.navigatorRef,
+    )[0]!;
+    expect(scope.props.memory.current.movies).toBe(selected);
     expect(
       pressable(tree, 'org.skyplay.mock.default/voyage-lunaire'),
     ).toBeDefined();
