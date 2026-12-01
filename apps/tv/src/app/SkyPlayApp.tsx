@@ -15,6 +15,7 @@ import {
   FocusScope,
   HubPanorama,
   MetroTile,
+  MetroIcon,
   MotionProvider,
   Panorama,
   Turnstile,
@@ -41,6 +42,11 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { useCatalog } from './useCatalog';
 import { HubBar } from '../navigation/HubBar';
 import { GlobalNavigation } from '../navigation/GlobalNavigation';
+import {
+  nativeCategoryBar,
+  parseCategorySelection,
+} from '../navigation/NativeCategoryBar';
+import type { CategorySelection } from '../navigation/NativeCategoryBar';
 import { HUBS, HubRail, navigationEffect } from '../navigation/rail';
 import type { FocusZone } from '../navigation/rail';
 import { acceptsFocus } from '../navigation/focusIntent';
@@ -67,14 +73,14 @@ function Clock() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <View style={{ alignItems: 'flex-end' }}>
-      <Copy style={{ fontSize: 23, fontWeight: '300' }}>
+    <View style={styles.clock}>
+      <Copy style={styles.clockTime}>
         {time.toLocaleTimeString('fr-FR', {
           hour: '2-digit',
           minute: '2-digit',
         })}
       </Copy>
-      <Copy style={{ fontSize: 10, color: theme.colors.muted, marginTop: 3 }}>
+      <Copy style={styles.clockDate}>
         {time.toLocaleDateString('fr-FR', {
           weekday: 'long',
           day: 'numeric',
@@ -123,6 +129,11 @@ export default function SkyPlayApp() {
   const toggleMenuRef = useRef<() => void>(() => {});
   const restoreTool = useRef<string | null>(null);
   const [focusLayer, setFocusLayer] = useState<FocusZone>('content');
+  const [barRevision, setBarRevision] = useState(0);
+  const barRevisionRef = useRef(0);
+  const onNativeCategory = useRef<(selection: CategorySelection) => void>(
+    () => {},
+  );
   const pageNavigators = useRef(
     new Map(HUBS.map(page => [page, React.createRef<FocusNavigator>()])),
   );
@@ -133,7 +144,11 @@ export default function SkyPlayApp() {
     zone: 'content',
     id: 'hero',
   });
-  const [downTarget, setDownTarget] = useState<number | undefined>(undefined);
+  const barDestination = useRef<((tag?: number) => void) | null>(null);
+  const setDownTarget = useCallback(
+    (tag?: number) => barDestination.current?.(tag),
+    [],
+  );
   const [transition, setTransition] = useState<'panorama' | 'turnstile'>(
     'panorama',
   );
@@ -154,23 +169,26 @@ export default function SkyPlayApp() {
   const routeKey = keyOfRoute(route);
   const activeRouteKey = useRef(routeKey);
   activeRouteKey.current = routeKey;
-  const push = useCallback((next: Route) => {
-    setFocusLayer('content');
-    pendingFocus.current = { group: keyOfRoute(next), zone: 'content' };
-    contentDestination.current = null;
-    setDownTarget(undefined);
-    barRef.current?.requestTVFocus?.();
-    const source = activationOrigin.current;
-    activationOrigin.current = undefined;
-    setDirection(1);
-    setTransition(
-      navigationEffect(next.kind) === 'rotate' ? 'turnstile' : 'panorama',
-    );
-    if (source) {
-      setOrigin(source);
-    }
-    setRoutes(old => [...old, { ...next, origin: source }]);
-  }, []);
+  const push = useCallback(
+    (next: Route) => {
+      setFocusLayer('content');
+      pendingFocus.current = { group: keyOfRoute(next), zone: 'content' };
+      contentDestination.current = null;
+      setDownTarget(undefined);
+      barRef.current?.requestTVFocus?.();
+      const source = activationOrigin.current;
+      activationOrigin.current = undefined;
+      setDirection(1);
+      setTransition(
+        navigationEffect(next.kind) === 'rotate' ? 'turnstile' : 'panorama',
+      );
+      if (source) {
+        setOrigin(source);
+      }
+      setRoutes(old => [...old, { ...next, origin: source }]);
+    },
+    [setDownTarget],
+  );
   const back = useCallback(() => {
     if (menuOpenRef.current) {
       closeMenuRef.current();
@@ -208,7 +226,7 @@ export default function SkyPlayApp() {
     }
     setRoutes(old => old.slice(0, -1));
     return true;
-  }, [routes]);
+  }, [routes, setDownTarget]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
@@ -219,6 +237,29 @@ export default function SkyPlayApp() {
     );
     return () => sub.remove();
   }, []);
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(
+      'skyplayCategoryChanged',
+      (value: unknown) => {
+        const selection = parseCategorySelection(value);
+        if (selection) onNativeCategory.current(selection);
+      },
+    );
+    return () => sub.remove();
+  }, []);
+  onNativeCategory.current = ({ group, revision }) => {
+    if (revision <= barRevisionRef.current) return;
+    barRevisionRef.current = revision;
+    setBarRevision(revision);
+    if (route.kind !== 'hub' || menuOpenRef.current) return;
+    pendingFocus.current = null;
+    contentDestination.current = null;
+    setDownTarget(undefined);
+    setFocusLayer('bar');
+    rail.focus(group, 'hub-bar', 'bar');
+    // The native bar has already moved its label and camera. Only mirror state.
+    setRoutes([{ kind: 'hub', hub: group }]);
+  };
   useTVEventHandler(event => {
     if (event.eventType === 'menu' && event.eventKeyAction !== 0) {
       toggleMenuRef.current();
@@ -237,6 +278,7 @@ export default function SkyPlayApp() {
     }
     if (
       rail.focused.zone === 'bar' &&
+      !nativeCategoryBar &&
       (event.eventType === 'left' ||
         event.eventType === 'right' ||
         event.eventType === 'longLeft' ||
@@ -383,9 +425,6 @@ export default function SkyPlayApp() {
         : navigator.current;
     if (activeRouteKey.current !== routeKey || nav?.group !== routeKey) {
       return;
-    }
-    if (route.kind === 'hub') {
-      nav.boundaries(null, null, barRef.current);
     }
     const requested =
       pendingFocus.current?.zone === 'content'
@@ -623,12 +662,10 @@ export default function SkyPlayApp() {
             initial={initialForHub(page)}
             direction={inputDirection}
             enabled={!menuOpen}
+            nativeGeometry
             autoRestore={false}
             navigatorRef={pageNavigators.current.get(page)!}
             onGeometry={() => {
-              pageNavigators.current
-                .get(page)
-                ?.current?.boundaries(null, null, barRef.current);
               if (page === hub) {
                 updateDestination.current();
               }
@@ -718,6 +755,7 @@ export default function SkyPlayApp() {
             initial={initial}
             direction={inputDirection}
             enabled={!menuOpen}
+            nativeGeometry
             onFocus={onFocused}
             acceptFocus={allowFocus}
             rail={false}
@@ -754,7 +792,10 @@ export default function SkyPlayApp() {
                         onPress={openMenu}
                         style={styles.tool}
                       >
-                        <Copy style={{ fontSize: 15 }}>{fr.navigation}</Copy>
+                        <View style={styles.toolContent}>
+                          <MetroIcon name="menu" size={24} />
+                          <Copy style={styles.toolLabel}>{fr.menu}</Copy>
+                        </View>
                       </MetroTile>
                       <MetroTile
                         id="header-search"
@@ -766,7 +807,12 @@ export default function SkyPlayApp() {
                         onPress={() => push({ kind: 'search' })}
                         style={styles.tool}
                       >
-                        <Copy style={{ fontSize: 15 }}>⌕ {fr.search}</Copy>
+                        <View style={styles.toolContent}>
+                          <MetroIcon name="search" size={24} />
+                          <Copy style={styles.toolLabel}>
+                            {fr.search.toLocaleLowerCase('fr')}
+                          </Copy>
+                        </View>
                       </MetroTile>
                       <MetroTile
                         id="header-settings"
@@ -778,7 +824,12 @@ export default function SkyPlayApp() {
                         onPress={() => push({ kind: 'settings' })}
                         style={styles.tool}
                       >
-                        <Copy style={{ fontSize: 22 }}>⚙</Copy>
+                        <View style={styles.toolContent}>
+                          <MetroIcon name="settings" size={24} />
+                          <Copy style={styles.toolLabel}>
+                            {fr.settings.toLocaleLowerCase('fr')}
+                          </Copy>
+                        </View>
                       </MetroTile>
                       <Clock />
                     </View>
@@ -786,9 +837,16 @@ export default function SkyPlayApp() {
                   <HubBar
                     enabled={!menuOpen}
                     active={hub}
+                    revision={barRevision}
+                    entryIds={HUBS.map(
+                      page =>
+                        memory.current[page] ??
+                        rail.position(page).focusId ??
+                        '',
+                    )}
                     barRef={barRef}
                     preferred={initial === 'hub-bar'}
-                    nextFocusDown={downTarget}
+                    destinationRef={barDestination}
                     onSelect={next => goHub(next, 'bar')}
                     onFocus={() => {
                       if (
@@ -824,7 +882,10 @@ export default function SkyPlayApp() {
                     onPress={openMenu}
                     style={styles.tool}
                   >
-                    <Copy style={{ fontSize: 18 }}>{fr.navigation}</Copy>
+                    <View style={styles.toolContent}>
+                      <MetroIcon name="menu" size={24} />
+                      <Copy style={styles.toolLabel}>{fr.menu}</Copy>
+                    </View>
                   </MetroTile>
                 </View>
               )}
@@ -911,9 +972,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  brandName: { fontSize: 26, fontWeight: '300', letterSpacing: -0.5 },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 24 },
-  tool: { height: 40, minWidth: 40, justifyContent: 'center', padding: 8 },
+  brandName: { fontSize: 30, fontWeight: '200', letterSpacing: -1 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tool: { height: 44, minWidth: 44, justifyContent: 'center' },
+  toolContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+  },
+  toolLabel: { fontSize: 18, fontWeight: '300', lineHeight: 26 },
+  clock: {
+    alignItems: 'flex-end',
+    minWidth: 112,
+    paddingLeft: 24,
+    marginLeft: 16,
+    borderLeftWidth: 1,
+    borderLeftColor: theme.colors.line,
+  },
+  clockTime: {
+    fontSize: 28,
+    fontWeight: '200',
+    lineHeight: 32,
+    fontVariant: ['tabular-nums'],
+  },
+  clockDate: { fontSize: 10, lineHeight: 14, color: theme.colors.dim },
   navigation: {
     flexDirection: 'row',
     gap: 28,

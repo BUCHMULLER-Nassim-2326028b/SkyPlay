@@ -83,16 +83,9 @@ export function GlobalNavigation({
                   variant="control"
                   selected={hub === active}
                   onPress={() => select(hub)}
-                  style={styles.row}
+                  style={[styles.row, hub === active && styles.activeRow]}
                 >
-                  <Copy
-                    style={[
-                      styles.label,
-                      hub === active && { color: theme.colors.green },
-                    ]}
-                  >
-                    {fr.hubs[hub]}
-                  </Copy>
+                  <Copy style={styles.label}>{fr.hubs[hub]}</Copy>
                 </MetroTile>
               ))}
               <View style={styles.separator} />
@@ -143,7 +136,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  row: { height: 54, marginBottom: 5 },
+  row: {
+    height: 54,
+    marginBottom: 5,
+    borderLeftWidth: 3,
+    borderLeftColor: 'transparent',
+  },
+  activeRow: {
+    borderLeftColor: theme.colors.accent,
+    backgroundColor: theme.colors.surface,
+  },
   label: {
     fontSize: 25,
     fontWeight: '300',

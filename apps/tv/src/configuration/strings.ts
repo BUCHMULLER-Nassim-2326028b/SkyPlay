@@ -11,6 +11,7 @@ export const fr = {
   search: 'Rechercher',
   settings: 'Paramètres',
   navigation: 'Navigation',
+  menu: 'menu',
   closeNavigation: 'Fermer la navigation',
   extensions: 'Extensions',
   back: 'Retour',

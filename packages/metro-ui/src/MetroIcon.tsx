@@ -12,6 +12,8 @@ export type MetroIconName =
   | 'library'
   | 'guide'
   | 'person'
+  | 'menu'
+  | 'settings'
   | 'play';
 
 /** Fixed drawing coordinates keep strokes and alignment consistent at every size. */
@@ -124,11 +126,67 @@ export function MetroIcon({
           </>
         )}
         {name === 'play' && <View style={styles.play} />}
+        {name === 'menu' &&
+          [0, 1, 2].map((i) => (
+            <View key={i} style={[styles.menuLine, {top: 16 + i * 15}]} />
+          ))}
+        {name === 'settings' && (
+          <>
+            {Array.from({length: 8}, (_, i) => (
+              <View
+                key={i}
+                style={[
+                  StyleSheet.absoluteFill,
+                  {transform: [{rotate: `${i * 45}deg`}]},
+                ]}
+              >
+                <View style={styles.gearTooth} />
+              </View>
+            ))}
+            <View style={styles.gearRing} />
+            <View style={styles.gearCenter} />
+          </>
+        )}
       </View>
     </View>
   );
 }
 const styles = StyleSheet.create({
+  menuLine: {
+    position: 'absolute',
+    left: 10,
+    width: 44,
+    height: 3,
+    backgroundColor: theme.colors.white,
+  },
+  gearTooth: {
+    position: 'absolute',
+    left: 28,
+    top: 5,
+    width: 8,
+    height: 14,
+    backgroundColor: theme.colors.white,
+  },
+  gearRing: {
+    position: 'absolute',
+    left: 14,
+    top: 14,
+    width: 36,
+    height: 36,
+    borderWidth: 3,
+    borderColor: theme.colors.white,
+    borderRadius: 18,
+  },
+  gearCenter: {
+    position: 'absolute',
+    left: 25,
+    top: 25,
+    width: 14,
+    height: 14,
+    borderWidth: 3,
+    borderColor: theme.colors.white,
+    borderRadius: 7,
+  },
   canvas: {position: 'absolute', width: 64, height: 64},
   screen: {
     position: 'absolute',

@@ -11,6 +11,8 @@ import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.views.scroll.ReactHorizontalScrollView
 import com.facebook.react.views.scroll.ReactHorizontalScrollViewManager
+import com.skyplay.focus.SkyPlayFocusManager
+import com.skyplay.navigation.SkyPlayCategoryBarManager
 
 class SkyPlayRailManager : ReactHorizontalScrollViewManager() {
   override fun getName() = "SkyPlayRail"
@@ -44,5 +46,5 @@ class SkyPlayRailManager : ReactHorizontalScrollViewManager() {
 class SkyPlayRailPackage : ReactPackage {
   @Deprecated("No native modules; required by ReactPackage")
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> = emptyList()
-  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = listOf(SkyPlayRailManager())
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = listOf(SkyPlayRailManager(), SkyPlayFocusManager(), SkyPlayCategoryBarManager())
 }

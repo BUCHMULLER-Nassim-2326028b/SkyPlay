@@ -52,6 +52,8 @@ Les sources partagées du monorepo sont déclarées comme entrées Gradle du bun
 
 ## Zones et entrées de focus
 
+La surface SkyPlayFocusView rend le cadre et le grow sur le thread UI Android, indépendamment du traitement JS des événements. MainActivity coordonne l'ancienne et la nouvelle surface via son observateur global. Les scopes gardent les références de restauration sans remesurer toutes les cibles au focus ; HubBar actualise sa destination Bas localement. Voir [ADR 0009](adr/0009-native-tile-feedback.md).
+
 Le shell conserve une zone explicite : contenu, barre ou outils. Les outils sont non focusables nativement dans le contenu, et non simplement refusés après réception du focus. Les tuiles déclarent un rôle natif (tuile, action, filtre, outil). Le moteur natif limite les traversées horizontales aux tuiles et actions, tout en laissant les filtres accessibles dans leur rangée ou verticalement. Les mémoires de catégorie conservent une cible principale, indépendante de la dernière commande auxiliaire visitée.
 
 La bibliothèque vide a une vraie action vers le catalogue ; un résultat vide a une vraie action de réinitialisation. Une zone ne devient donc pas inaccessible faute d’œuvre, et aucun titre ou conteneur vide ne sert de faux focus. Voir [ADR 0007](adr/0007-focus-roles.md).

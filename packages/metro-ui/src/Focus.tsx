@@ -18,6 +18,7 @@ import {theme} from './theme';
 import {useMotion} from './Motion';
 import {hasHorizontalNeighbor, hasNeighborAbove} from './FocusGeometry';
 import type {FocusDirection, FocusRect} from './FocusGeometry';
+import {NativeFocusSurface, nativeFocusFeedback} from './NativeFocusSurface';
 
 export type FocusMemory = {current: Record<string, string>};
 export type TileRect = FocusRect;
@@ -63,6 +64,7 @@ class NativeFocusRegistry implements FocusNavigator {
     right: Target | null,
     bar: Target | null = this.barTarget,
   ) {
+    if (this.nativeGeometry) return;
     this.boundaryTargets = {left, right};
     this.barTarget = bar;
     // One batched pass, and native writes only when a link actually changes.
@@ -120,6 +122,7 @@ class NativeFocusRegistry implements FocusNavigator {
     readonly group: string,
     readonly rail: boolean,
     private changed: () => void,
+    private nativeGeometry = false,
   ) {}
   register(id: string, target: Target, primary = true) {
     this.targets.set(id, target);
@@ -158,6 +161,7 @@ class NativeFocusRegistry implements FocusNavigator {
     this.notify();
   }
   private measureTarget(id: string, target: Target) {
+    if (this.nativeGeometry) return;
     target.measureInWindow((x, y, width, height) => {
       if (this.targets.get(id) === target && width > 0 && height > 0) {
         this.update(id, {x, y, width, height});
@@ -213,6 +217,7 @@ type ScopeProps = {
   navigatorRef?: React.RefObject<FocusNavigator | null>;
   onGeometry?: () => void;
   enabled?: boolean;
+  nativeGeometry?: boolean;
 };
 const FocusContext = createContext<
   (ScopeProps & {registry: NativeFocusRegistry}) | null
@@ -225,10 +230,13 @@ export function FocusScope({
   changed.current = props.onGeometry;
   const registry = useMemo(
     () =>
-      new NativeFocusRegistry(props.group, props.rail ?? false, () =>
-        changed.current?.(),
+      new NativeFocusRegistry(
+        props.group,
+        props.rail ?? false,
+        () => changed.current?.(),
+        props.nativeGeometry,
       ),
-    [props.group, props.rail],
+    [props.group, props.rail, props.nativeGeometry],
   );
   if (props.navigatorRef) {
     props.navigatorRef.current = registry;
@@ -331,7 +339,10 @@ export function MetroTile({
   const [outlineVisible, setOutlineVisible] = useState(false);
   const scaleTarget = useRef(1);
   const tileFocused = focused && variant === 'tile' && scope?.enabled !== false;
+  const nativeFeedback = nativeFocusFeedback && variant === 'tile';
+  const Surface = nativeFeedback ? NativeFocusSurface! : Animated.View;
   useEffect(() => {
+    if (nativeFeedback) return;
     if (!motion) {
       outlineOpacity.setValue(tileFocused ? 1 : 0);
       outlineShown.current = tileFocused;
@@ -362,8 +373,9 @@ export function MetroTile({
       cancelled = true;
       animation.stop();
     };
-  }, [tileFocused, motion, outlineOpacity]);
+  }, [tileFocused, motion, outlineOpacity, nativeFeedback]);
   useEffect(() => {
+    if (nativeFeedback) return;
     const target = tileFocused ? 1.015 : 1;
     if (!motion) {
       scaleTarget.current = target;
@@ -382,7 +394,7 @@ export function MetroTile({
     });
     animation.start();
     return () => animation.stop();
-  }, [tileFocused, motion, focusScale]);
+  }, [tileFocused, motion, focusScale, nativeFeedback]);
   // Preference is decided on entry, not again on every blur/focus render.
   const [preferred, setPreferred] = useState(
     !!scope &&
@@ -457,14 +469,21 @@ export function MetroTile({
     });
   };
   return (
-    <Animated.View
+    <Surface
+      {...(nativeFeedback
+        ? {
+            feedbackEnabled: focusable && scope?.enabled !== false,
+            motionEnabled: motion,
+            frameColor: theme.colors.focus,
+          }
+        : {})}
       style={[
         variant === 'tile' && styles.tile,
         style,
         {
-          zIndex: tileFocused ? 100 : 0,
+          ...(nativeFeedback ? {} : {zIndex: tileFocused ? 100 : 0}),
           transform: [
-            {scale: focusScale},
+            ...(nativeFeedback ? [] : [{scale: focusScale}]),
             ...(turning
               ? [
                   {perspective: theme.motion.perspective},
@@ -497,18 +516,17 @@ export function MetroTile({
         hasTVPreferredFocus={preferred && scope?.enabled !== false}
         focusable={focusable && scope?.enabled !== false}
         tvParallaxProperties={{enabled: false}}
-        onLayout={() => measure(true)}
+        onLayout={scope?.nativeGeometry ? undefined : () => measure(true)}
         onFocus={() => {
           if (scope?.enabled === false || scope?.acceptFocus?.(id) === false) {
             return;
           }
           setPreferred(false);
-          measure();
-          // Measure one coherent frame: the whole page may still be sliding.
-          if (registerFocus) {
+          if (!scope?.nativeGeometry) measure();
+          if (registerFocus && !scope?.nativeGeometry) {
             registry?.refresh();
           }
-          setFocused(true);
+          if (!nativeFeedback) setFocused(true);
           if (scope) {
             if (rememberFocus) {
               scope.memory.current[scope.group] = id;
@@ -519,7 +537,7 @@ export function MetroTile({
         }}
         onBlur={() => {
           activation.current?.cancel();
-          setFocused(false);
+          if (!nativeFeedback) setFocused(false);
           onBlurred?.();
         }}
         onPressIn={() => measure()}
@@ -532,14 +550,14 @@ export function MetroTile({
       >
         {children}
       </Pressable>
-      {outlineVisible && variant === 'tile' && (
+      {!nativeFeedback && outlineVisible && variant === 'tile' && (
         <Animated.View
           testID={'focus-frame-' + id}
           pointerEvents="none"
           style={[styles.focusOutline, {opacity: outlineOpacity}]}
         />
       )}
-    </Animated.View>
+    </Surface>
   );
 }
 const styles = StyleSheet.create({

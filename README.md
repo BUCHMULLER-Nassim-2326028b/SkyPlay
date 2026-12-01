@@ -12,6 +12,7 @@ Cette livraison implémente la **première tranche verticale** du master prompt,
 - Sélection Xbox One avec cadre blanc à fondu court et grow de 1,5 %, typographie Jost embarquée. Rail natif continu : toutes les catégories restent présentes, la télécommande déplace le curseur et la caméra cadre le groupe courant. La navigation verticale est bornée aux vraies tuiles. Rotation réservée aux fiches, Live Tiles à glissement vertical et réduction des animations dans les paramètres.
 - Recherche locale par titre ou genre et filtres issus des données actives. Les animes sont classés dans Films ou Séries.
 - Fiches génériques, sélection de plusieurs sources fictives et action de lecture signalant son état de démonstration.
+- Fiches autonomes sans barre du dashboard ; panneau Navigation global via bouton ou touche Menu, avec restauration exacte du focus. Le voile de sélection automatique Android est désactivé ; le cadre Metro reste visible.
 - Direct et programme TV de démonstration. La tuile « Reprendre » est un aperçu visuel sans progression de lecture réelle.
 - Gestionnaire d’extensions : informations, permissions, activation, désactivation et nouvelle tentative après erreur.
 - SDK TypeScript indépendant de React Native, validation Zod, annulation, délais et isolation des erreurs.

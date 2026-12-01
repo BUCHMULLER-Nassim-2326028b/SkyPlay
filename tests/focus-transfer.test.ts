@@ -1,6 +1,26 @@
 import {acceptsFocus} from '../apps/tv/src/navigation/focusIntent';
 import {hasNeighborAbove} from '../packages/metro-ui/src/FocusGeometry';
 import {slideEasing} from '../packages/metro-ui/src/Motion';
+import {parseCategorySelection} from '../apps/tv/src/navigation/NativeCategoryBar';
+
+test('native category events validate the group and monotonic revision payload', () => {
+  expect(parseCategorySelection({group: 'library', revision: 12})).toEqual({
+    group: 'library',
+    revision: 12,
+  });
+  for (const value of [
+    null,
+    'movies',
+    {},
+    {group: 'unknown', revision: 1},
+    {group: 'movies', revision: -1},
+    {group: 'movies', revision: 1.5},
+    {group: 'movies', revision: '2'},
+    {group: 'movies', revision: Infinity},
+  ]) {
+    expect(parseCategorySelection(value)).toBeNull();
+  }
+});
 
 test('a tile handoff rejects toolbar, bar, stale page and wrong tile focus', () => {
   const intent = {group: 'movies', zone: 'content', id: 'film-42'} as const;

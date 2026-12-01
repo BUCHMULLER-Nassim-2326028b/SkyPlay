@@ -3,6 +3,7 @@ import Renderer, {act} from 'react-test-renderer';
 import type {ReactTestRenderer} from 'react-test-renderer';
 import {Animated, AppState} from 'react-native';
 import {FocusScope, HubPanorama, LiveTile, MetroTile} from '@skyplay/metro-ui';
+import type {FocusNavigator} from '@skyplay/metro-ui';
 
 describe('Metro animation lifecycle', () => {
   let tree: ReactTestRenderer | undefined;
@@ -11,6 +12,58 @@ describe('Metro animation lifecycle', () => {
       await act(async () => tree?.unmount());
     }
     jest.restoreAllMocks();
+  });
+  test('native geometry keeps exact focus targets without measuring the category on every move', async () => {
+    const navigator = React.createRef<FocusNavigator>();
+    const memory = {current: {} as Record<string, string>};
+    await act(async () => {
+      tree = Renderer.create(
+        <FocusScope
+          memory={memory}
+          group="home"
+          initial="tile-0"
+          direction={{current: 'right'}}
+          nativeGeometry
+          autoRestore={false}
+          navigatorRef={navigator}
+        >
+          {Array.from({length: 30}, (_, i) => (
+            <MetroTile
+              key={i}
+              id={'tile-' + i}
+              label="Tile"
+              onPress={jest.fn()}
+            >
+              tile
+            </MetroTile>
+          ))}
+        </FocusScope>,
+      );
+    });
+    expect(navigator.current?.target('tile-0')).toBeDefined();
+    const measures = Array.from({length: 30}, (_, i) =>
+      jest
+        .spyOn(navigator.current!.target('tile-' + i)!, 'measureInWindow')
+        .mockImplementation((callback) => callback(0, 0, 100, 100)),
+    );
+    const request = jest.fn();
+    navigator.current!.target('tile-1')!.requestTVFocus = request;
+    const tile = (i: number) =>
+      tree!.root.findAll(
+        (node) => node.props.testID === 'tile-' + i && node.props.onFocus,
+      )[0]!;
+    await act(async () => tile(0).props.onFocus());
+    await act(async () => {
+      tile(0).props.onBlur();
+      tile(1).props.onFocus();
+    });
+    expect(memory.current.home).toBe('tile-1');
+    measures.forEach((measure) => expect(measure).not.toHaveBeenCalled());
+    expect(navigator.current?.request('tile-1')).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    // Rotation origin is measured only when the user actually presses a tile.
+    await act(async () => tile(1).props.onPressIn());
+    expect(measures[1]).toHaveBeenCalledTimes(1);
   });
   test('a short outline fade cannot hide a tile that regained focus', async () => {
     const fades: Array<{

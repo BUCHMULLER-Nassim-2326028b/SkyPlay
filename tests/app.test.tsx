@@ -74,6 +74,46 @@ describe('TV application flows under native Jest mocks', () => {
     expect(tree.root.findByType(HubPanorama).props.active).toBe('catalog');
     expect(pressable(tree, 'catalog-extensions')).toBeDefined();
   });
+  test('native bar state mirrors the latest category without restoring focus or replaying stale selections', async () => {
+    await renderApp();
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplayCategoryChanged', {
+        group: 'movies',
+        revision: 1,
+      }),
+    );
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplayCategoryChanged', {
+        group: 'series',
+        revision: 2,
+      }),
+    );
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplayCategoryChanged', {
+        group: 'movies',
+        revision: 1,
+      }),
+    );
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('series');
+    const scope = tree.root.findAll(
+      (node) => node.props.group === 'series' && node.props.navigatorRef,
+    )[0]!;
+    const request = jest
+      .spyOn(scope.props.navigatorRef.current, 'request')
+      .mockReturnValue(true);
+    await act(async () => scope.props.onGeometry());
+    expect(request).not.toHaveBeenCalled();
+    expect(scope.props.acceptFocus('org.skyplay.mock.default/orbital')).toBe(
+      true,
+    );
+    await act(async () =>
+      pressable(tree, 'org.skyplay.mock.default/orbital').props.onFocus(),
+    );
+    expect(scope.props.memory.current.series).toBe(
+      'org.skyplay.mock.default/orbital',
+    );
+    expect(scope.props.memory.current.home).toBe('hero');
+  });
   test('details stand alone and global navigation preserves their state and hub memory', async () => {
     await renderApp();
     await act(async () => pressable(tree, 'hero').props.onPress());

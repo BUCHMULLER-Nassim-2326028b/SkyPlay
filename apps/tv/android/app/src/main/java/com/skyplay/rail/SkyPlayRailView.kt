@@ -51,6 +51,51 @@ class SkyPlayRailView(context: ThemedReactContext) :
     findViewById<View>(tag)?.let { follow(it) }
   }
 
+  fun currentGroup(): String? = framedTarget.get()?.let { target ->
+    groupFor(target)?.let { role(it).removePrefix("skyplay-rail-group-") }
+  }
+
+  private fun findGroup(view: View, key: String): ViewGroup? {
+    val name = role(view)
+    if (name.startsWith("skyplay-rail-group-")) {
+      return if (name == "skyplay-rail-group-$key") view as? ViewGroup else null
+    }
+    if (view is ViewGroup) {
+      for (index in 0 until view.childCount) {
+        findGroup(view.getChildAt(index), key)?.let { return it }
+      }
+    }
+    return null
+  }
+
+  private fun findEntry(view: View, key: String, preferred: String? = null): View? {
+    if (view.isFocusable && isPrimary(view) && (preferred == null ||
+        role(view) == "skyplay-focus-tile-$key-$preferred" ||
+        role(view) == "skyplay-focus-action-$key-$preferred")) return view
+    if (view is ViewGroup) {
+      for (index in 0 until view.childCount) {
+        findEntry(view.getChildAt(index), key, preferred)?.let { return it }
+      }
+    }
+    return null
+  }
+
+  private fun entryForGroup(key: String, preferred: String?): View? {
+    val group = findGroup(this, key) ?: return null
+    val saved = primaryEntries["skyplay-rail-group-$key"]?.get()
+    return saved?.takeIf { it.isAttachedToWindow && it.isFocusable && groupFor(it) === group }
+      ?: preferred?.takeIf { it.isNotEmpty() }?.let { findEntry(group, key, it) }
+      ?: findEntry(group, key)
+  }
+
+  fun frameGroup(key: String, preferred: String?) {
+    val target = entryForGroup(key, preferred) ?: findGroup(this, key) ?: return
+    follow(target)
+  }
+
+  fun focusGroup(key: String, preferred: String?): Boolean =
+    entryForGroup(key, preferred)?.requestFocus(FOCUS_DOWN) ?: false
+
   override fun requestChildFocus(child: View, focused: View) {
     // The base implementation jumps immediately to the child before animating.
     requestChildFocusWithoutScroll(child, focused)

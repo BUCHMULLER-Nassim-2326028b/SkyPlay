@@ -16,6 +16,8 @@ Les illustrations originales utilisent un canvas 480 × 270 ajusté en cover. Le
 
 Le cadre blanc de 2 unités, placé 4 unités à l’extérieur, est réservé aux tuiles. Il apparaît en 90 ms et disparaît en 70 ms ; une nouvelle sélection annule une sortie périmée. La tuile sélectionnée grandit légèrement à 1,015 en 110 ms et passe à un zIndex de 100. Le cadre suit la tuile ; le layout ne change pas. Aucun tilt ni parallax TV natif. La réduction des animations applique immédiatement la taille et l’opacité finales.
 
+Sur Android, SkyPlayFocusView prend en charge ce retour visuel directement au changement de focus natif : cadre dessiné dans le canvas, échelle native et élévation sans ombre. Le focus n'attend pas un rendu JS pour devenir visible. L'événement global de fenêtre efface l'ancien cadre, y compris lors d'un transfert entre descendants d'un ancêtre commun. Le moteur JS avec zIndex reste le repli des autres rendus. Voir ADR 0009.
+
 Les commandes et filtres utilisent un aplat de focus, sans cadre blanc ni grow. Les catégories restent une seule cible de focus ; la catégorie active est blanche, et verte lorsque la barre porte le focus.
 
 Le voile translucide ajouté automatiquement par Android est désactivé dans le thème et au changement de focus natif (API 26+). Le cadre applicatif et les aplats de commandes sont conservés.
@@ -45,6 +47,8 @@ Une intention de focus conserve la page, la zone et la tuile attendues pendant l
 La destination Bas de la barre est une propriété native déclarative, effacée à chaque changement de route et mise à jour vers la dernière tuile mémorisée. Sans destination disponible, la barre retient Bas. Les tuiles sans voisin au-dessus dans leur faisceau horizontal ont un lien Haut explicite vers la barre ; Android continue à choisir les voisins à l’intérieur de la grille.
 
 La préférence native initiale est consommée au premier focus. Les mesures d’anciens nœuds et les complétions interrompues sont ignorées. Les registres sont libérés au démontage ; leurs notifications sont regroupées, les coordonnées identiques ignorées et les écritures natives dédupliquées. Les guides globaux concurrents ont été retirés. Les illustrations sont mémorisées et une transformation 3D existe uniquement pendant une rotation de départ.
+
+Les scopes applicatifs laissent la géométrie à Android : les déplacements ne remesurent pas toutes les tuiles et ne recalculent pas les voisins en JS. Les registres conservent les références nécessaires au retour exact. La destination Bas de la barre est actualisée dans son propre composant, sans relancer le rendu du dashboard entier.
 
 ## Autres animations et limites
 

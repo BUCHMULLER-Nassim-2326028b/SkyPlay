@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useImperativeHandle, useState } from 'react';
 import { Pressable, StyleSheet, TVFocusGuideView, View } from 'react-native';
 import { theme } from '@skyplay/metro-ui';
 import { Copy } from '../components/Primitives';
 import { fr } from '../configuration/strings';
 import type { Hub } from '../configuration/strings';
 import { HUBS } from './rail';
+import { NativeCategoryBar, nativeCategoryBar } from './NativeCategoryBar';
 
 /** One native focus target. Left/right are interpreted by the rail controller. */
 export function HubBar({
@@ -14,7 +15,10 @@ export function HubBar({
   onFocus,
   preferred = false,
   nextFocusDown,
+  destinationRef,
   enabled = true,
+  revision = 0,
+  entryIds = [],
 }: {
   active: Hub;
   barRef: React.RefObject<View | null>;
@@ -22,9 +26,15 @@ export function HubBar({
   onFocus: () => void;
   preferred?: boolean;
   nextFocusDown?: number;
+  destinationRef?: React.RefObject<((tag?: number) => void) | null>;
   enabled?: boolean;
+  revision?: number;
+  entryIds?: readonly string[];
 }) {
   const [focused, setFocused] = useState(false);
+  const [destination, setDestination] = useState(nextFocusDown);
+  useImperativeHandle(destinationRef, () => setDestination, []);
+  const Surface = nativeCategoryBar ? NativeCategoryBar! : View;
   return (
     <TVFocusGuideView
       testID="hub-navigation"
@@ -32,57 +42,76 @@ export function HubBar({
       autoFocus={enabled}
       trapFocusLeft
       trapFocusRight
-      trapFocusDown={nextFocusDown === undefined}
+      trapFocusDown={destination === undefined}
     >
-      <Pressable
-        ref={barRef}
-        testID="hub-bar"
-        nativeID="skyplay-category-bar"
-        hasTVPreferredFocus={preferred && enabled}
-        nextFocusDown={nextFocusDown}
-        focusable={enabled}
-        accessibilityRole="adjustable"
-        accessibilityLabel={fr.homeCategoryRail}
-        accessibilityValue={{ text: fr.hubs[active] }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={event => {
-          const step = event.nativeEvent.actionName === 'increment' ? 1 : -1;
-          const next = HUBS[HUBS.indexOf(active) + step];
-          if (next) {
-            onSelect(next);
-          }
-        }}
-        onFocus={() => {
-          if (!enabled) return;
-          setFocused(true);
-          onFocus();
-        }}
-        onBlur={() => setFocused(false)}
-        style={styles.rail}
-        tvParallaxProperties={{ enabled: false }}
+      <Surface
+        style={{ flex: 1 }}
+        {...(nativeCategoryBar
+          ? {
+              groupKeys: HUBS,
+              entryIds,
+              activeGroup: active,
+              selectionRevision: revision,
+              activeColor: theme.colors.text,
+              selectedColor: theme.colors.accent,
+              inactiveColor: theme.colors.dim,
+            }
+          : {})}
       >
-        {HUBS.map(hub => (
-          <Pressable
-            key={hub}
-            testID={`nav-${hub}`}
-            focusable={false}
-            accessible={false}
-            accessibilityState={{ selected: hub === active }}
-            onPress={() => onSelect(hub)}
-            style={styles.labelButton}
-          >
-            <Copy
-              style={[
-                styles.label,
-                hub === active && styles.active,
-                hub === active && focused && styles.barActive,
-              ]}
+        <Pressable
+          ref={barRef}
+          testID="hub-bar"
+          nativeID="skyplay-category-bar"
+          hasTVPreferredFocus={preferred && enabled}
+          nextFocusDown={destination}
+          focusable={enabled}
+          accessibilityRole="adjustable"
+          accessibilityLabel={fr.homeCategoryRail}
+          accessibilityValue={{ text: fr.hubs[active] }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={event => {
+            const step = event.nativeEvent.actionName === 'increment' ? 1 : -1;
+            const next = HUBS[HUBS.indexOf(active) + step];
+            if (next) {
+              onSelect(next);
+            }
+          }}
+          onFocus={() => {
+            if (!enabled) return;
+            setFocused(true);
+            onFocus();
+          }}
+          onBlur={() => setFocused(false)}
+          style={styles.rail}
+          tvParallaxProperties={{ enabled: false }}
+        >
+          {HUBS.map(hub => (
+            <Pressable
+              key={hub}
+              testID={`nav-${hub}`}
+              nativeID={`skyplay-category-label-${hub}`}
+              focusable={false}
+              accessible={false}
+              accessibilityState={{ selected: hub === active }}
+              onPress={() => onSelect(hub)}
+              style={styles.labelButton}
             >
-              {fr.hubs[hub]}
-            </Copy>
-          </Pressable>
-        ))}
-      </Pressable>
+              <Copy
+                style={[
+                  styles.label,
+                  !nativeCategoryBar && hub === active && styles.active,
+                  !nativeCategoryBar &&
+                    hub === active &&
+                    focused &&
+                    styles.barActive,
+                ]}
+              >
+                {fr.hubs[hub]}
+              </Copy>
+            </Pressable>
+          ))}
+        </Pressable>
+      </Surface>
     </TVFocusGuideView>
   );
 }
@@ -92,5 +121,5 @@ const styles = StyleSheet.create({
   labelButton: { paddingHorizontal: 2, paddingVertical: 4 },
   label: { fontSize: 36, fontWeight: '200', color: theme.colors.dim },
   active: { color: theme.colors.text },
-  barActive: { color: theme.colors.green },
+  barActive: { color: theme.colors.accent },
 });

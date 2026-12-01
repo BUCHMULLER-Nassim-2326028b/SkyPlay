@@ -43,7 +43,7 @@ export function ExtensionsScreen({
                 style={{
                   color:
                     plugin.status === 'ready'
-                      ? theme.colors.green
+                      ? theme.colors.accent
                       : theme.colors.muted,
                 }}
               >

@@ -1,5 +1,31 @@
 # Validation réellement exécutée
 
+## Dernière révision — réactivité des tuiles et effacement du cadre natif
+
+TypeScript, lint et bundle Android passent, avec **6 suites / 46 tests**. Le nouveau parcours de 30 cibles vérifie l'absence de mesure native pendant le déplacement, la mémoire exacte, la demande de focus et la mesure du centre uniquement à l'appui. Les tests de fondu et d'interruption JS continuent à vérifier le moteur de repli.
+
+Les releases x86_64 et ARM (arm64-v8a + armeabi-v7a) compilent avec SkyPlayFocusView et son coordinateur global. Les deux APK de `artifacts/releases` contiennent les ABI attendues et le même bytecode Hermes (SHA-256 `b5f4c7e5c2dabc0d44f33848b36e65016bde1b8c3d9309077759a280deea876b`). La version antérieure au passage natif est conservée dans les APK `*-before-native-feedback.apk`.
+
+L'utilisateur a constaté un gain important sur TCL 55C731 / Android 11, puis signalé des cadres persistants. Le problème est reproduit dans l'AVD de test séparé : le conteneur de l'ancienne tuile ne reçoit pas systématiquement clearChildFocus. Après coordination depuis l'événement global natif, les captures internes confirment un seul cadre sur home-series, puis sur home-catalog après Droite/Droite/Gauche/Droite, et aucun cadre de tuile après deux Haut jusqu'à hub-bar. Le comptage des longues lignes blanches donne respectivement 2, 2 et 0 bords horizontaux. Les preuves sont `artifacts/feedback-fixed-initial.*`, `feedback-fixed-rapid.*` et `feedback-fixed-bar.*`. Aucune preview visible ni modification de l'AVD utilisateur.
+
+Aucune erreur AndroidRuntime/ReactNativeJS n'est observée pendant ces déplacements. Une installation debug extérieure a ensuite remplacé l'app dans l'AVD de test ; les parcours suivants ne servent pas à valider la release. L'AVD séparé est arrêté. Les APK livrés sont bien des releases sans indicateur debuggable. La latence réelle de la dernière correction sur la TV TCL reste à mesurer ; aucun chiffre de gain ou de FPS matériel n'est annoncé. Voir [ADR 0009](adr/0009-native-tile-feedback.md).
+
+## Dernière révision — fiches autonomes, panneau global et voile Android
+
+TypeScript, lint et bundle Android passent, avec **6 suites / 45 tests**. Les parcours existants utilisent désormais le panneau global lorsqu'ils quittent une route autonome. Les nouveaux tests couvrent l'absence de barre sur une fiche, la conservation de son composant et de son état favori pendant l'ouverture du panneau, la suspension du focus sous-jacent, le retour exact à une action ou à un filtre auxiliaire, puis le choix d'une catégorie sans écraser sa mémoire principale.
+
+Les compilations release x86_64 et ARM (arm64-v8a + armeabi-v7a) réussissent. Les APK dans `artifacts/releases/skyplay-x86_64-release.apk` et `skyplay-arm-release.apk` contiennent les ABI attendues et le même bytecode Hermes (SHA-256 `b1a528916e2f0bef902e3a05ed84985375c960c9dce850e2cb15a89e7a2d295e`). Les anciennes versions sont conservées sous les noms `*-before-global-navigation.apk`.
+
+Un AVD Android 36 séparé, sans fenêtre, confirme les parcours suivants :
+
+- Ouverture de la fiche Orbital depuis hero : focus sur detail-primary, sans hub-bar ni header-search.
+- Ajout du favori, Menu : focus global-nav-home, la fiche sous-jacente est masquée pour l'accessibilité.
+- Retour : focus detail-favorite, libellé « Retirer des favoris », fiche toujours ouverte.
+- Depuis le dashboard, Menu puis cinq déplacements Bas : global-nav-library ; validation : Orbital dans la bibliothèque.
+- Haut depuis hero : hub-bar. Sur une capture interne, les pixels de fond vides (1750,190) et (1800,220) restent #191919 lorsque la barre porte le focus : absence du voile gris système observé auparavant. Aucune preview visible n'a été ouverte.
+
+Aucune erreur AndroidRuntime/ReactNativeJS n'a été observée sur ces parcours. L'AVD utilisateur n'a pas été modifié. La branche antérieure à API 26, les autres variantes Android et la TV ARM physique n'ont pas été exécutées ici ; le thème de base et le garde de version évitent l'appel à la propriété indisponible sur les anciens systèmes. Le test séparé est arrêté après vérification. Voir [ADR 0008](adr/0008-standalone-details-global-navigation.md).
+
 ## Dernière révision — zones logiques, entrées primaires et bibliothèque vide
 
 TypeScript, lint et bundle Android passent, avec **6 suites / 44 tests**. Les nouveaux parcours vérifient que les outils sont non focusables depuis les tuiles, réactivés depuis la barre, que les filtres ne remplacent pas la cible principale mémorisée, que la bibliothèque vide contient une vraie action vers le catalogue et que la barre fonctionne également depuis une fiche.

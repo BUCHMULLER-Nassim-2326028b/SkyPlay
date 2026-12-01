@@ -9,12 +9,16 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.skyplay.focus.SkyPlayFocusView
+import com.skyplay.navigation.SkyPlayCategoryBarView
 
 class MainActivity : ReactActivity() {
-  private val focusHighlightGuard = ViewTreeObserver.OnGlobalFocusChangeListener { _, focused ->
+  private val focusHighlightGuard = ViewTreeObserver.OnGlobalFocusChangeListener { previous, focused ->
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       focused?.defaultFocusHighlightEnabled = false
     }
+    SkyPlayFocusView.onNativeFocusChanged(previous, focused)
+    SkyPlayCategoryBarView.onNativeFocusChanged(previous, focused)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
