@@ -1,0 +1,135 @@
+# Validation réellement exécutée
+
+## Dernière révision — zones logiques, entrées primaires et bibliothèque vide
+
+TypeScript, lint et bundle Android passent, avec **6 suites / 44 tests**. Les nouveaux parcours vérifient que les outils sont non focusables depuis les tuiles, réactivés depuis la barre, que les filtres ne remplacent pas la cible principale mémorisée, que la bibliothèque vide contient une vraie action vers le catalogue et que la barre fonctionne également depuis une fiche.
+
+La compilation release réussit pour x86_64 puis pour arm64-v8a + armeabi-v7a. Les APK sont conservés dans `artifacts/releases/skyplay-x86_64-release.apk` et `artifacts/releases/skyplay-arm-release.apk` ; leurs ABI, le code natif des rôles et leur bundle Hermes identique sont vérifiés.
+
+Un AVD de test séparé a été relancé sans fenêtre. Les dumps `artifacts/flow-*.xml` confirment les propriétés et parcours natifs suivants, sans capture d’image ni modification de l’AVD utilisateur :
+
+- Depuis `hero`, Rechercher et Paramètres ont `focusable=false`.
+- Une traversée de 24 flèches Droite atteint `library-browse` dans la bibliothèque vide, plutôt qu’un filtre ou un conteneur.
+- Haut rejoint la barre sur bibliothèque ; un second Haut rejoint Rechercher. Bas retourne à la barre, puis un second Bas retrouve `library-browse`.
+- Valider « Explorer le catalogue » ouvre le catalogue et sélectionne une vraie œuvre, `sous-la-canopee`.
+- La barre passe du catalogue à la bibliothèque sans perdre son focus ; Bas retrouve l’action de la bibliothèque.
+
+Aucune erreur AndroidRuntime/ReactNativeJS n’a été observée sur ces parcours. Le test sans fenêtre a été arrêté après validation. Les fichiers de diagnostic restent dans artifacts ; la fluidité sur TV ARM physique et TalkBack restent à mesurer. La politique actuelle est décrite dans [ADR 0007](adr/0007-focus-roles.md).
+
+## Dernière révision — espace natif, navigation bornée et caméra par catégorie
+
+Les contrôles TypeScript, lint et bundle Android passent. Les **6 suites / 40 tests** couvrent notamment les groupes toujours montés, le focus direct entre catégories sans routeur JS, la mémoire indépendante des positions, les intentions de focus, la répétition de la barre et le fondu du contour interrompu par une nouvelle sélection. Les anciens tests d’un routeur JS de pages ont été remplacés par des tests de l’espace natif.
+
+Les APK release x86_64 et ARM (arm64-v8a + armeabi-v7a) sont reconstruits avec `SkyPlayRailView` et vérifiés séparément dans `artifacts/releases`. Leur bytecode Hermes est identique. Un nouvel APK est nécessaire pour ce composant Kotlin ; Metro seul ne suffit pas.
+
+Un AVD Google TV séparé, `emulator-5556`, a été démarré sans fenêtre pour la validation native. L’AVD utilisateur `emulator-5554` n’a pas été modifié. Aucune capture d’image ni preview visible n’a été ouverte. Les dumps UI confirment :
+
+- Bas répété depuis la dernière rangée conserve `home-series`, puis `Explore` sur l’écran Direct, au lieu de choisir une cible d’une autre catégorie.
+- Deux remontées depuis la dernière rangée rejoignent `hub-bar` sur la catégorie active.
+- Gauche puis Droite dans la barre conservent le focus de barre ; Bas restaure `catalog-extensions` dans le catalogue.
+- Les flèches rapides traversent les groupes natifs, atteignent `genre-tout` dans le catalogue, puis reviennent à `home-movies` sans passer par les outils.
+- Le catalogue est cadré avec sa marge gauche à 132 px dans le viewport 1920 × 1080 : le curseur n’est plus centré indépendamment du groupe.
+- Bas supplémentaire au bas du catalogue conserve la même œuvre sélectionnée. Le suivi vertical natif maintient les lignes sélectionnées dans leur viewport.
+
+Un premier parcours a reproduit la perte du focus vers Rechercher en passant dans les listes hors viewport. Le détachement natif des cellules a été désactivé et l’accès direct aux outils depuis les tuiles est rejeté ; le parcours suivant est resté dans le rail. Aucun crash AndroidRuntime/ReactNativeJS n’a été observé lors des parcours finaux. Les mesures de FPS sur TV physique et TalkBack restent à réaliser. Voir [ADR 0006](adr/0006-native-focus-world.md).
+
+## Dernière révision — rail sans attente et APK ARM
+
+Le 1 décembre 2026, `npm run typecheck`, `npm run lint`, `npm run bundle:android` et les **5 suites / 41 tests** réussissent. Les nouveaux tests couvrent les changements immédiats de catégorie pendant un slide, l’interactivité de la page active, la confirmation native du bord sans cooldown, la conservation des pages traversées, les callbacks interrompus et le grow de 1,5 % avec priorité de dessin.
+
+Les compilations `:app:assembleRelease` réussissent pour `arm64-v8a,armeabi-v7a`, puis pour `x86_64`. Les APK sont conservés séparément dans `artifacts/releases/skyplay-arm-release.apk` et `artifacts/releases/skyplay-x86_64-release.apk`. Le contenu des archives confirme leurs ABI respectives, les polices Jost et le bytecode Hermes embarqué ; les deux APK partagent le même bundle compilé. La signature est celle de développement déjà présente dans le projet.
+
+Aucune nouvelle preview ni installation n’a été lancée pour cette révision. La fluidité en release a été appréciée par l’utilisateur sur l’APK précédent ; aucun relevé FPS ni essai sur TV ARM physique n’est revendiqué ici. Voir [ADR 0005](adr/0005-uninterrupted-rail.md) pour la politique actuelle, qui remplace les gardes temporelles des anciennes révisions ci-dessous.
+
+Date : **1 décembre 2026**, environnement Windows / PowerShell, dossier initial vide. Aucun dépôt Git préexistant et aucun `AGENTS.md` trouvé dans le projet ou les emplacements parents examinés. Le projet n’a fait l’objet d’aucun commit ou push.
+
+## Audit
+
+| Vérification                                                             | Résultat observé                |
+| ------------------------------------------------------------------------ | ------------------------------- |
+| `node --version`                                                         | v24.22.0                        |
+| `npm --version`                                                          | 11.19.1                         |
+| `java -version`                                                          | Commande introuvable            |
+| `Get-Command adb,gradle`                                                 | Aucune commande disponible      |
+| Variables `ANDROID*`                                                     | Aucune variable configurée      |
+| SDK sous `%LOCALAPPDATA%\Android\Sdk`                                    | Non trouvé                      |
+| Emplacements standards Program Files Android / Java / Microsoft examinés | Aucun outil Android/JDK trouvé  |
+| Gradle wrapper du template                                               | 9.0.0, présent dans les sources |
+
+Les versions disponibles ont été consultées avec `npm view` pour le runtime TV, le template, la CLI, Reanimated, Zod et le plugin Babel. Les références officielles sont liées dans l’ADR 0001. Le template TV 0.83 a été généré avec la CLI, sans installation native. `npx react-native config` exécuté dans `apps/tv` reconnaît React Native 0.83, `com.skyplay`, `.MainActivity` et le chemin des dépendances du monorepo.
+
+## Résultats finaux
+
+| Commande réellement exécutée à la racine | Résultat                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| `npm install`                            | Installation réussie, lockfile conservé                              |
+| `npm run format`                         | Sources et documentation formatées                                   |
+| `npm run typecheck`                      | Réussite, aucune erreur TypeScript                                   |
+| `npm run lint -- --max-warnings=0`       | Réussite, aucune erreur ni avertissement                             |
+| `npm test`                               | **2 suites, 14 tests réussis**, aucun snapshot                       |
+| `npm run bundle:android`                 | Réussite, bundle minifié écrit dans `artifacts/index.android.bundle` |
+| `npm audit`                              | **0 vulnérabilité signalée** au moment de la vérification            |
+| `npx react-native config` dans `apps/tv` | Projet natif et dépendances détectés                                 |
+
+La génération Metro a d’abord échoué sur la syntaxe `export * as` de Zod ; le plugin Babel explicite a résolu cet échec, et le bundle a été régénéré avec succès. Les tests UI ont nécessité l’ajout de `@react-native-tvos` aux dépendances transformées par Jest pour ses listes virtualisées. La CLI du template a été mise à jour de 20.0.0 à 20.2.0 après détection d’alertes transitoires ; l’audit final est propre. Les messages Node concernant `NO_COLOR` / `FORCE_COLOR` lors du bundling n’empêchent pas sa génération.
+
+## Ce que les tests vérifient
+
+Dix tests de contrats et d’intégration couvrent : manifestes valides/invalides, SDK et permissions incompatibles, capacités sans méthode, collisions d’instances et de plugins, doublons d’œuvres et de sources, taille limite des catalogues, provenance des résultats, plusieurs sources pour une œuvre, activation/désactivation, annulation d’une requête, bascules rapides, fournisseur défaillant avec fournisseur sain disponible, réponse invalide, timeout et signal d’annulation.
+
+Quatre tests de parcours sous les mocks natifs officiels couvrent : dashboard alimenté par le plugin, fiche à plusieurs sources, demande de focus initial, demande de restauration après Retour, favoris conservés en session après désactivation, suppression et restauration des disponibilités, recherche insensible aux accents, absence de résultat et classement des films/séries d’animation dans leurs hubs respectifs.
+
+`react-test-renderer` teste les composants et leurs actions. Il ne prouve ni le déplacement spatial du focus Android, ni les pixels rendus, ni le timing des animations. Le délai des tests UI autorise le premier chargement à froid des modules React Native sur Windows ; les temporisations du plugin restent réellement exécutées et ne sont pas remplacées par des résultats prédéterminés.
+
+## Compilation native bloquée lors du premier audit
+
+Commande réellement tentée depuis `apps/tv/android` :
+
+```powershell
+.\gradlew.bat assembleDebug
+```
+
+Échec avant l’exécution de Gradle :
+
+```text
+ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+```
+
+**À ce stade initial, aucun APK n’avait été produit et aucun émulateur ni appareil TV n’avait été lancé.** Le SDK n’étant pas configuré, le déploiement n’avait pas été tenté. Un bundle Metro réussi ne remplace pas ces vérifications.
+
+## Revalidation du focus et des animations — 1 décembre 2026
+
+L’environnement a ensuite été équipé d’un JDK Temurin 17 dans le dossier utilisateur et des composants SDK requis. L’archive officielle du NDK r27b a été vérifiée par son empreinte avant extraction, puis reconnue comme version 27.1.12297006. Gradle a installé Android SDK Platform 36 et CMake 3.22.1. Une tentative `assembleDebug` de l’agent a échoué sur un fichier natif temporaire disparu ; elle n’est pas déclarée réussie. Un APK a depuis été installé et lancé par le parcours utilisateur sur `emulator-5554`, Google TV (`sdk_google_atv64_amati_x86_64`, fonctionnalités television et leanback).
+
+Metro a été relancé sur 8081, le transfert ADB du port vérifié et le dashboard rechargé. Le problème de chargement JavaScript a disparu ; le rendu a été inspecté à partir de captures natives. Les changements suivants passent les contrôles de cette révision :
+
+- `npm run typecheck` : réussite.
+- `npm run lint` : réussite sans erreur ni avertissement.
+- `npm test` : **3 suites, 17 tests réussis**.
+- `npm run bundle:android` : réussite.
+
+Les nouveaux tests couvrent la destination du guide de focus vers le hub actif, la séparation entre mémoire de la barre et mémoire du contenu, la suspension/reprise de la boucle Live Tile et l’annulation d’une rotation de départ, y compris une complétion tardive.
+
+Sur Google TV, une remontée au D-pad a été vérifiée par le dump UI : le focus retourne sur `accueil`, le hub actif. Après remplacement du focus par la référence Xbox One, la capture `artifacts/skyplay-xbox-focus.png` montre le cadre blanc fixe autour de « La dune silencieuse ». Le dump UI confirme des limites `[446,813][776,1023]`, cohérentes avec la taille normale de la carte ; aucune mise à l’échelle de focus n’est appliquée. Les artefacts de contrôle sont locaux et ignorés par Git.
+
+Les tests unitaires des animations utilisent les mocks React Native et vérifient leur cycle de vie, pas une fréquence d’images. La fluidité en release, TalkBack et le matériel physique restent à mesurer.
+
+## Dashboard Xbox One — révision suivante du 1 décembre 2026
+
+La composition a été reprise à partir de la seconde référence utilisateur, en conservant la palette : panneau de bibliothèque locale à gauche, grande tuile centrale, deux raccourcis empilés, cinq raccourcis en dessous et trois recommandations à droite. Les bandeaux de cartes disposent maintenant d’un espace réservé ; les libellés sont bornés et les illustrations s’ajustent dans un canvas de référence commun. Les icônes sont dessinées avec les primitives natives de `MetroIcon`.
+
+Contrôles exécutés après cette révision : `npm run typecheck`, `npm run lint`, `npm run bundle:android` et `npm test` réussissent. La suite comprend désormais **3 suites et 18 tests réussis**, avec un parcours supplémentaire pour les raccourcis Films, Séries, Catalogue, Recherche et Bibliothèque.
+
+Le rendu a été inspecté sur l’émulateur Google TV dans `artifacts/skyplay-xbox-dashboard.png`. Un dump UI natif (`artifacts/skyplay-dashboard-bounds.xml`) confirme les zones de sélection : tuile principale `[288,306][1128,780]`, tuiles Direct et Extensions de 216 × 231 pixels, cinq raccourcis de 204 × 204 pixels et recommandations de 450 × 201 pixels. Les zones de sélection observées restent dans le viewport 1920 × 1080 et les gouttières sont conservées. Aucun nouveau build natif n’est revendiqué : ces changements sont chargés via Metro dans l’APK de développement déjà installé.
+
+## Vérifications à réaliser sur appareil
+
+Après configuration du JDK 17 et du SDK indiqué dans le README : compiler l’APK, lancer sur AVD Android TV puis appareil physique, parcourir tous les hubs au D-pad, vérifier le retour aux tuiles, tester les bascules rapides et le clavier de recherche, observer Tilt/Flip/Turnstile/Panorama, activer la réduction des animations, mettre en veille/reprendre, vérifier TalkBack et mesurer la mémoire et les performances en release. Le guide de cette tranche est fictif et la lecture réelle ne fait pas partie des fonctions testables.
+
+## Rail, grille commune et Jost ? 1 d?cembre 2026
+
+`npm run typecheck`, `npm run lint`, `npm test` et `npm run bundle:android` r?ussissent. La suite comprend 5 suites et 33 tests. Les nouveaux cas couvrent la politique de rotation par destination, les gestes appui/rel?chement et rel?chement seul, les arriv?es aux bords, les r?p?titions, les ?v?nements p?rim?s, la m?moire ind?pendante des cat?gories, le changement de cat?gorie sans OK et la conservation des filtres. Les placements du dashboard sont v?rifi?s sur les 24 cellules : aucun chevauchement ni trou, spans dans les limites, m?mes dimensions et axes pour Direct/Extensions/Recherche.
+
+`npm run android -- --no-packager` a r?ussi : BUILD SUCCESSFUL, APK compil?, install? et lanc? sur emulator-5554 (Google TV Android 16). Les quatre fichiers statiques Jost sont inclus dans les assets natifs, avec licence et provenance. `artifacts/skyplay-grid-jost.png` montre le rendu inspect? et le dump natif confirme Direct [1190,306][1401,518], Extensions [1190,530][1401,741], Recherche [1190,753][1401,965]. Les diff?rences d?un pixel viennent de l?arrondi du canvas mis ? l??chelle ; les modules logiques sont tous de 141 ? 141 et les goutti?res natives de 12 pixels.
+
+Les ?v?nements observ?s sur cet ?mulateur peuvent ne contenir que ACTION_UP ; cette voie est test?e explicitement. Les Live Tiles sont test?es pour une reprise de progression sans retour brusque au panneau initial. Les performances release, TalkBack, les longues listes de fournisseurs r?els et une t?l?commande physique restent ? v?rifier. Les donn?es m?dia demeurent fictives.

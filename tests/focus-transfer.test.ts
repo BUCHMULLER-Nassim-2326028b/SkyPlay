@@ -1,0 +1,57 @@
+import {acceptsFocus} from '../apps/tv/src/navigation/focusIntent';
+import {hasNeighborAbove} from '../packages/metro-ui/src/FocusGeometry';
+import {slideEasing} from '../packages/metro-ui/src/Motion';
+
+test('a tile handoff rejects toolbar, bar, stale page and wrong tile focus', () => {
+  const intent = {group: 'movies', zone: 'content', id: 'film-42'} as const;
+  expect(acceptsFocus(intent, 'movies', 'header-search', 'tool')).toBe(false);
+  expect(acceptsFocus(intent, 'movies', 'header-settings', 'tool')).toBe(false);
+  expect(acceptsFocus(intent, 'movies', 'hub-bar', 'bar')).toBe(false);
+  expect(acceptsFocus(intent, 'home', 'film-42', 'content')).toBe(false);
+  expect(acceptsFocus(intent, 'movies', 'genre-tout', 'content')).toBe(false);
+  expect(acceptsFocus(intent, 'movies', 'film-42', 'content')).toBe(true);
+  expect(acceptsFocus(null, 'movies', 'header-search', 'tool')).toBe(true);
+});
+
+test('a category change from the bar keeps its zone until content is registered', () => {
+  const intent = {group: 'series', zone: 'bar'} as const;
+  expect(acceptsFocus(intent, 'series', 'hub-bar', 'bar')).toBe(true);
+  expect(acceptsFocus(intent, 'series', 'first-series', 'content')).toBe(false);
+  expect(
+    acceptsFocus(
+      {group: 'series', zone: 'content'},
+      'series',
+      'first-series',
+      'content',
+    ),
+  ).toBe(false);
+});
+
+test('only the upper edge of each vertical beam links back to the category bar', () => {
+  const rects = new Map([
+    ['hero', {x: 0, y: 0, width: 400, height: 300}],
+    ['upper', {x: 408, y: 0, width: 140, height: 146}],
+    ['lower', {x: 408, y: 154, width: 140, height: 146}],
+    ['bottom', {x: 0, y: 308, width: 140, height: 146}],
+  ]);
+  expect(hasNeighborAbove(rects, 'hero')).toBe(false);
+  expect(hasNeighborAbove(rects, 'upper')).toBe(false);
+  expect(hasNeighborAbove(rects, 'lower')).toBe(true);
+  expect(hasNeighborAbove(rects, 'bottom')).toBe(true);
+  expect(hasNeighborAbove(rects, 'not-mounted')).toBe(true);
+});
+
+test('slides accelerate gently, then decelerate without overshooting', () => {
+  expect(slideEasing(0)).toBe(0);
+  expect(slideEasing(1)).toBe(1);
+  expect(slideEasing(0.01)).toBeLessThan(0.01);
+  expect(slideEasing(0.5)).toBeGreaterThan(0.5);
+  expect(1 - slideEasing(0.99)).toBeLessThan(0.01);
+  let previous = 0;
+  for (let i = 1; i <= 100; i++) {
+    const value = slideEasing(i / 100);
+    expect(value).toBeGreaterThanOrEqual(previous);
+    expect(value).toBeLessThanOrEqual(1);
+    previous = value;
+  }
+});

@@ -1,0 +1,10 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["jest", "node"]
+  },
+  "include": ["apps/tv/App.tsx", "apps/tv/src/**/*.ts", "apps/tv/src/**/*.tsx", "packages/**/*.ts", "packages/**/*.tsx", "plugins/**/*.ts", "tests/**/*.ts", "tests/**/*.tsx"]
+}

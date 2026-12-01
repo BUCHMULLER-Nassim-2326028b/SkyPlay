@@ -1,0 +1,17 @@
+{
+  "name": "skyplay-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/tv", "packages/*", "plugins/development/*"],
+  "scripts": {
+    "start": "npm run start --workspace @skyplay/tv",
+    "android": "node scripts/android.cjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint apps/tv/App.tsx apps/tv/src packages plugins tests scripts/*.cjs",
+    "test": "jest --runInBand",
+    "format": "prettier --write apps/tv/src apps/tv/App.tsx packages plugins tests docs README.md",
+    "bundle:android": "npm run bundle:android --workspace @skyplay/tv"
+  },
+  "engines": {"node": ">=22.11.0"},
+  "devDependencies": {"@babel/plugin-transform-export-namespace-from": "7.29.15"}
+}

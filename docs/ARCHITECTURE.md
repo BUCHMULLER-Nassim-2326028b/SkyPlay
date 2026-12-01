@@ -1,0 +1,57 @@
+# Architecture — tranche verticale 0.1
+
+## Fiches et navigation globale
+
+Les fiches de contenu sont autonomes, sans barre de catégories ni outils du dashboard. Les listes Films et Séries restent dans le rail. Un panneau global ouvre catégories, recherche et paramètres depuis toute route via Navigation ou la touche Menu Android. Il garde la route sous-jacente montée et restaure son curseur exact à la fermeture ; Retour ferme d'abord le panneau. Le panneau possède son propre registre et piège de focus natif. Voir [ADR 0008](adr/0008-standalone-details-global-navigation.md).
+
+## Flux de données
+
+`SkyPlayApp` crée le gestionnaire, enregistre `MockPlugin`, active l’instance puis demande son catalogue via `useCatalog`. Le hook écoute les changements de statut, écarte les sources désactivées et ignore les réponses d’une requête UI remplacée. Tous les écrans reçoivent des modèles validés par le gestionnaire. Le Mock Plugin n’est importé que par ce point de composition et les tests.
+
+`plugin-sdk` expose les schémas Zod et les interfaces TypeScript. `CatalogPlugin` et `LiveTVPlugin` ajoutent leurs méthodes au contrat de cycle de vie minimal. Les méthodes ne sont pas imposées aux extensions qui ne déclarent pas ces capacités. `details` et `epg` décrivent ici les métadonnées incluses au catalogue et aux chaînes, sans endpoint supplémentaire.
+
+Les clés d’éléments associent instance et ID fournisseur. Films et séries ne contiennent aucune condition sur un fournisseur. Les sources fictives sont séparées des métadonnées de l’œuvre dans le modèle, sans URL de lecture. Les identifiants canoniques intersources et la déduplication restent à concevoir avant les fournisseurs réels.
+
+## Cycle de vie
+
+Un enregistrement valide le manifeste et les méthodes requises. Un identifiant d’instance ou de plugin déjà enregistré est rejeté ; la version 0.1 accepte une seule instance par plugin.
+
+Une activation passe par `initializing`, libère les ressources précédentes puis appelle `initialize`. Les transitions sont sérialisées. Une désactivation invalide immédiatement la génération en cours, annule les requêtes et passe à `disabled` avant la libération asynchrone des ressources. Les réponses périmées sont rejetées.
+
+L’agrégateur limite à deux instances simultanées et à 300 œuvres / 300 chaînes par réponse. Un délai de quatre secondes borne les attentes de cycle de vie et de catalogue. Les timers sont nettoyés ; les requêtes reçoivent un signal d’annulation. Le catalogue et les chaînes d’une instance constituent un lot : l’échec d’une des deux réponses écarte ce lot et marque l’instance en erreur. Les autres instances restent disponibles. Une nouvelle activation permet une nouvelle tentative.
+
+Le signal constitue une convention coopérative. Un plugin compilé bloquant le thread JS ne peut pas être interrompu par ce délai. Aucune isolation CPU/mémoire ou sandbox de sécurité n’est revendiquée.
+
+## UI et état
+
+Les états de navigation, paramètres, favoris et focus restent séparés. Une petite pile de routes fournit Retour sans ajouter de dépendance de navigation à ce stade. Le dictionnaire français centralise les textes. Les favoris gardent un instantané des métadonnées pour rester consultables lorsque le fournisseur est désactivé ; sa disponibilité est recalculée depuis le catalogue actif.
+
+La composition TV utilise un espace de référence de 1280 × 720, ajusté au viewport sans modifier les proportions. Le focus natif utilise les positions réelles des Pressable. Les listes de catalogue sont virtualisées avec `FlatList`. Cette approche doit être mesurée sur les différentes densités TV avant stabilisation.
+
+Le stockage est volontairement limité à la session : aucune persistance SQLite n’est revendiquée. Le passage aux repositories persistants, à Zustand ou à TanStack Query se fera quand leur domaine sera effectivement introduit. Aucun réseau ni secret n’existe dans cette tranche.
+
+## Versions et décisions
+
+Voir [ADR 0001](adr/0001-tv-foundations.md), [SDK](PLUGIN_SDK.md), [animations et focus](DESIGN_SYSTEM.md) et [validation](TESTING.md).
+
+## Rail et g?om?trie du dashboard
+
+`HubRail` porte la politique de franchissement, les gestes et les positions de cat?gorie. `navigationEffect` r?serve la rotation aux routes de fiche ; l?apparence d?un raccourci ne d?cide plus de la transition. Le registre de `metro-ui` mesure les cibles natives, d?termine les bords horizontaux et laisse Android naviguer ? l?int?rieur. La g?om?trie inconnue interdit les franchissements. Les r?sultats d??v?nements d?une ancienne cat?gorie sont ignor?s.
+
+`homeGrid.ts` d?crit les placements en cellules enti?res ; `createTileGrid` transforme ces spans en rectangles ? module carr? commun. Le contenu, le rendu et le focus utilisent ces m?mes rectangles. Voir [ADR 0003](adr/0003-category-rail.md).
+
+## Espace continu et caméra native
+
+Le dashboard est un espace horizontal unique : `HubPanorama` garde les six catégories montées et leurs tuiles dans le même repère. Le déplacement naturel du focus met à jour la catégorie affichée ; il ne remonte pas une page ni ne déclenche un routeur de transitions. Les listes verticales restent virtualisées, avec le détachement natif des cellules désactivé pendant le cadrage horizontal.
+
+Le composant Kotlin `SkyPlayRailView` gère les répétitions de la télécommande et une caméra amortie via Choreographer sur le thread UI. La caméra cadre la catégorie entière au franchissement de sa frontière, en conservant sa vitesse. La navigation verticale est limitée au groupe courant : Bas sans voisin ne bouge pas, Haut sans voisin rejoint la barre. Le suivi vertical maintient la ligne sélectionnée entièrement visible.
+
+La barre peut cadrer un groupe sans transférer le focus, puis Bas rejoint sa tuile mémorisée. Les accès explicites et Retour utilisent une intention de focus pour protéger la destination contre les replis natifs sur Rechercher/Paramètres. Les fiches restent des routes externes au dashboard et conservent leur rotation. Voir [ADR 0006](adr/0006-native-focus-world.md), qui remplace les transitions par catégorie des ADR précédents.
+
+Les sources partagées du monorepo sont déclarées comme entrées Gradle du bundling pour éviter un bytecode périmé après modification de metro-ui. Le nouveau composant natif nécessite une reconstruction de l’APK.
+
+## Zones et entrées de focus
+
+Le shell conserve une zone explicite : contenu, barre ou outils. Les outils sont non focusables nativement dans le contenu, et non simplement refusés après réception du focus. Les tuiles déclarent un rôle natif (tuile, action, filtre, outil). Le moteur natif limite les traversées horizontales aux tuiles et actions, tout en laissant les filtres accessibles dans leur rangée ou verticalement. Les mémoires de catégorie conservent une cible principale, indépendante de la dernière commande auxiliaire visitée.
+
+La bibliothèque vide a une vraie action vers le catalogue ; un résultat vide a une vraie action de réinitialisation. Une zone ne devient donc pas inaccessible faute d’œuvre, et aucun titre ou conteneur vide ne sert de faux focus. Voir [ADR 0007](adr/0007-focus-roles.md).

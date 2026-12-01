@@ -1,0 +1,16 @@
+node_modules/
+.gradle/
+build/
+local.properties
+.idea/
+.vscode/
+*.log
+.env*
+!.env.example
+coverage/
+artifacts/
+*.jks
+*.keystore
+!debug.keystore
+Pods/
+.DS_Store
