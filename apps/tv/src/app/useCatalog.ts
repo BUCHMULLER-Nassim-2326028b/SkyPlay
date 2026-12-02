@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSnapshot, PluginManager } from '@skyplay/plugin-manager';
+import {useInstalledCatalog} from '../addons/useInstalledCatalog';
 
 const empty: CatalogSnapshot = { items: [], channels: [], failed: [] };
 export function useCatalog(manager: PluginManager) {
+  const installed = useInstalledCatalog();
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState(empty);
   const [loading, setLoading] = useState(true);
@@ -58,5 +60,14 @@ export function useCatalog(manager: PluginManager) {
       ),
     [snapshot.items],
   );
-  return { snapshot, recentItems, loading, refresh, plugins: manager.list() };
+  const combined = useMemo(() => ({...snapshot, items: [...snapshot.items, ...installed.items], failed: [...snapshot.failed, ...installed.failed]}), [snapshot, installed.items, installed.failed]);
+  return {
+    snapshot: combined,
+    recentItems: [...installed.items, ...recentItems],
+    enabledAddonIds: installed.enabledIds,
+    installedAddons: installed.installedAddons,
+    loading,
+    refresh,
+    plugins: manager.list(),
+  };
 }

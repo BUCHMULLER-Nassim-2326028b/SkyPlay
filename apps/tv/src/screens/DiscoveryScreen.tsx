@@ -1,3 +1,4 @@
+import {mediaMetadata} from '../components/mediaMetadata';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
@@ -66,7 +67,7 @@ export function DiscoveryScreen({
                 <MetroIcon name="play" size={24} />
                 <Copy lines={1} style={styles.heroMeta}>
                   {featured.episode ??
-                    `${featured.year} · ${featured.durationMinutes} ${fr.min}`}
+                    mediaMetadata(featured, true)}
                 </Copy>
               </View>
             </View>
@@ -118,8 +119,7 @@ export function DiscoveryScreen({
                 {item.title}
               </Copy>
               <Copy lines={1} style={styles.meta}>
-                {item.type === 'movie' ? fr.movie : fr.series} · {item.year} ·{' '}
-                {item.genres[0]}
+                {mediaMetadata(item)}
               </Copy>
             </View>
           </MetroTile>

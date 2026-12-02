@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, Image } from 'react-native';
+import {theme} from '@skyplay/metro-ui';
 import type { Media } from '@skyplay/plugin-sdk';
 
 // Original geometric illustrations drawn with native primitives. No remote images,
@@ -17,11 +18,16 @@ const palettes = {
   ocean: { sky: '#194C64', light: '#D5E4E5', land: '#3E8296', glow: '#6DA9B3' },
   moon: { sky: '#303858', light: '#EFDBBE', land: '#535D80', glow: '#727A9B' },
 };
-export const Artwork = React.memo(function ArtworkDrawing({
+export const Artwork = React.memo(function ArtworkView(props: {kind: Media['artwork']; muted?: boolean}) {
+  if (!props.kind) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
+  if (typeof props.kind === 'object') return <Image source={{uri: props.kind.uri}} resizeMode="cover" style={{width: '100%', height: '100%', opacity: props.muted ? 0.5 : 1}} />;
+  return <GeometricArtwork kind={props.kind} muted={props.muted} />;
+});
+const GeometricArtwork = React.memo(function ArtworkDrawing({
   kind,
   muted = false,
 }: {
-  kind: Media['artwork'];
+  kind: keyof typeof palettes;
   muted?: boolean;
 }) {
   const palette = palettes[kind];

@@ -1,3 +1,4 @@
+import {mediaMetadata} from '../components/mediaMetadata';
 ﻿import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
@@ -37,7 +38,7 @@ function Highlight({
     <MetroTile
       id={item.key}
       intent="content"
-      label={`${item.title}, ${item.year}`}
+      label={`${item.title}, ${mediaMetadata(item)}`}
       onPress={() => open(item)}
       style={homeCells[cell]}
     >
@@ -53,8 +54,7 @@ function Highlight({
           {item.title}
         </Copy>
         <Copy lines={1} style={styles.highlightMeta}>
-          {item.type === 'movie' ? fr.movie : fr.series} · {item.year} ·{' '}
-          {item.genres[0]}
+          {mediaMetadata(item)}
         </Copy>
       </View>
     </MetroTile>
@@ -106,7 +106,7 @@ export function HomeScreen({
               {hero.title}
             </Copy>
             <Copy lines={1} style={styles.heroEpisode}>
-              {hero.episode ?? `${hero.year} · ${hero.genres[0]}`}
+              {hero.episode ?? mediaMetadata(hero)}
             </Copy>
           </View>
         </View>

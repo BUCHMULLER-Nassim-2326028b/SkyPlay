@@ -10,7 +10,7 @@ export function collectionItems(
   );
   return genre
     ? eligible.filter(item => item.genres.includes(genre))
-    : eligible.sort((a, b) => b.year - a.year || a.key.localeCompare(b.key));
+    : eligible.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.key.localeCompare(b.key));
 }
 export function genreCollections(
   items: readonly CatalogItem[],

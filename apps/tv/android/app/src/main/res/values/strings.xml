@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">SkyPlay</string>
+    <string name="playback_retry">Lecture interrompue · Réessayer</string>
+    <string name="playback_http_retry">Erreur HTTP %1$d · Réessayer</string>
 </resources>

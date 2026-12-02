@@ -12,7 +12,7 @@ La recherche est une route distincte avec résultats unifiés Films/Séries. ADR
 
 Chaque collection conserve sa sélection et son défilement en session ; le menu Genres conserve son défilement et chaque groupe du catalogue sa tuile. Retour retrouve le genre exact puis le bouton Genres de la page principale. Le panneau global garde son comportement de suspension et de restitution du focus, y compris vers la barre secondaire et le champ de saisie. Seules les fiches utilisent la rotation.
 
-Services vidéo montre les fournisseurs de catalogue enregistrés et un accès Ajouter. Le gestionnaire distingue Mes services et À ajouter, expose manifeste et permissions, puis enregistre/active réellement le service choisi. Le registre de composition contient uniquement des services de démonstration compilés ; aucun téléchargement ni exécution distante n’est proposé. Les plugins partagent le processus, sans sandbox. Les activations et le contenu restent limités à la session.
+Services vidéo montre d’abord les extensions natives installées de catégorie vidéo, puis les fournisseurs compilés, ainsi qu’un accès Ajouter. Sélectionner une extension ouvre sa fiche dans Mes services pour consulter son état et la gérer. Le gestionnaire distingue Mes services et À ajouter, expose manifeste et permissions, puis enregistre/active réellement les services compilés choisis. SkyPlay Studio est l’unique service de démonstration compilé ; les plugins partagent le processus, sans sandbox. Les activations et le contenu restent limités à la session.
 
 ## Limites de validation
 

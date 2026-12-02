@@ -55,27 +55,31 @@ export function Panorama({
   axis = 'x',
   distance = 52,
   duration = theme.motion.panorama,
+  animate = true,
 }: React.PropsWithChildren<{
   direction: number;
   axis?: 'x' | 'y';
   distance?: number;
   duration?: number;
+  animate?: boolean;
 }>) {
-  const value = useRef(new Animated.Value(0)).current;
   const motion = useMotion();
+  const value = useRef(new Animated.Value(motion && animate ? 0 : 1)).current;
   useEffect(() => {
-    value.setValue(motion ? 0 : 1);
+    if (!motion || !animate) {
+      value.setValue(1);
+      return;
+    }
+    value.setValue(0);
     const animation = Animated.timing(value, {
       toValue: 1,
       duration,
       easing: slideEasing,
       useNativeDriver: true,
     });
-    if (motion) {
-      animation.start();
-    }
+    animation.start();
     return () => animation.stop();
-  }, [value, motion, duration]);
+  }, [value, motion, duration, animate]);
   const offset = value.interpolate({
     inputRange: [0, 1],
     outputRange: [direction * distance, 0],
@@ -91,7 +95,9 @@ export function Panorama({
               inputRange: [0, 0.45, 1],
               outputRange: [0, 0.88, 1],
             }),
-            transform: [axis === 'y' ? {translateY: offset} : {translateX: offset}],
+            transform: [
+              axis === 'y' ? {translateY: offset} : {translateX: offset},
+            ],
           },
         ]}
       >

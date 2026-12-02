@@ -1,4 +1,5 @@
 export {theme} from './theme';
+export {Fade} from './Fade';
 export {HubPanorama} from './HubPanorama';
 export type {RailCameraHandle} from './HubPanorama';
 export {createTileGrid} from './TileGrid';

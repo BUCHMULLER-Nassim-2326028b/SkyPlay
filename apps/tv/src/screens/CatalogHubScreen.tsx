@@ -18,7 +18,7 @@ import type {
   FocusNavigator,
   RailCameraHandle,
 } from '@skyplay/metro-ui';
-import type { CatalogItem } from '@skyplay/plugin-sdk';
+import type { CatalogItem, InstalledAddon } from '@skyplay/plugin-sdk';
 import type { PluginInfo } from '@skyplay/plugin-manager';
 import { Copy, MediaCard } from '../components/Primitives';
 import { fr } from '../configuration/strings';
@@ -42,6 +42,7 @@ export function CatalogHubScreen({
   items,
   recentItems,
   plugins,
+  installedAddons,
   open,
   search,
   genres,
@@ -62,6 +63,7 @@ export function CatalogHubScreen({
   search: () => void;
   genres: (type: CollectionType) => void;
   plugins: PluginInfo[];
+  installedAddons: InstalledAddon[];
   collection: (type: CollectionType, genre?: string) => void;
   manage: (instanceId?: string, add?: boolean) => void;
   active: CatalogCategory;
@@ -188,6 +190,30 @@ export function CatalogHubScreen({
                     <Copy style={styles.plus}>＋</Copy>
                     <Copy style={styles.actionTitle}>{fr.addService}</Copy>
                   </MetroTile>
+                  {installedAddons
+                    .filter(addon => addon.category === 'video')
+                    .map(addon => (
+                      <MetroTile
+                        key={addon.id}
+                        id={`service-addon-${addon.id}`}
+                        label={addon.name}
+                        onPress={() => manage(addon.id)}
+                        onFocused={() =>
+                          focused(page, `service-addon-${addon.id}`)
+                        }
+                        style={styles.service}
+                      >
+                        <View style={styles.serviceIcon}>
+                          <MetroIcon name="apps" size={48} />
+                        </View>
+                        <Copy lines={2} style={styles.serviceName}>
+                          {addon.name}
+                        </Copy>
+                        <Copy style={styles.status}>
+                          {addon.enabled ? fr.enabled : fr.disabled}
+                        </Copy>
+                      </MetroTile>
+                    ))}
                   {plugins
                     .filter(plugin =>
                       plugin.manifest.capabilities.includes('catalog'),

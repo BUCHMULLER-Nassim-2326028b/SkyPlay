@@ -552,47 +552,50 @@ describe('TV application flows under native Jest mocks', () => {
     await act(async () => pressable(tree, 'navigation-close').props.onPress());
     expect(bar().props.accessibilityValue.text).toBe(fr.videoServices);
   });
-  test('a video service can be added from the redesigned manager and provides validated catalog content', async () => {
-    await renderApp();
-    await act(async () => pressable(tree, 'nav-explore').props.onPress());
-    await act(async () => pressable(tree, 'explore-catalog').props.onPress());
-    const bar = tree.root.findAll(
-      (node) => node.props.testID === 'catalog-bar' && node.props.onFocus,
-    )[0]!;
-    await act(async () => bar.props.onFocus());
-    await act(async () =>
-      pressable(tree, 'nav-catalog-services').props.onPress(),
-    );
-    await act(async () =>
-      pressable(tree, 'catalog-add-service').props.onFocus(),
-    );
-    await act(async () =>
-      pressable(tree, 'catalog-add-service').props.onPress(),
-    );
-    const add = 'add-org.skyplay.documentary';
-    expect(pressable(tree, add)).toBeDefined();
-    await act(async () => pressable(tree, add).props.onPress());
-    await settle();
-    expect(
-      pressable(tree, 'toggle-org.skyplay.documentary.default'),
-    ).toBeDefined();
-    await act(async () => pressable(tree, 'header-back').props.onPress());
-    expect(
-      pressable(tree, 'service-org.skyplay.documentary.default'),
-    ).toBeDefined();
-    await act(async () => pressable(tree, 'header-menu').props.onPress());
-    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
-    await act(async () => typeSearch('rivages'));
-    expect(
-      pressable(tree, 'org.skyplay.documentary.default/rivages-du-monde'),
-    ).toBeDefined();
-    expect(
-      tree.root.findAll(
-        (node) =>
-          node.props.testID === 'explore-results' &&
-          node.props.numColumns === 4,
-      ).length,
-    ).toBeGreaterThan(0);
+  test('Anime-Sama appears in video services and SkyPlay Studio is the only demo service', async () => {
+    const previous = Native.NativeModules.SkyPlayAddons;
+    Native.NativeModules.SkyPlayAddons = {
+      list: async () =>
+        JSON.stringify([
+          {
+            id: 'org.skyplay.anime-sama',
+            apiVersion: 1,
+            name: 'Anime-Sama',
+            version: '0.1.0',
+            license: 'GPL-3.0-only',
+            category: 'video',
+            domains: ['anime-sama.to'],
+            enabled: true,
+          },
+        ]),
+      invoke: async () =>
+        JSON.stringify({items: [], nextCursor: null}),
+    };
+    try {
+      await renderApp();
+      await openCatalogPage('services');
+      const serviceIds = tree.root
+        .findAll(
+          node =>
+            typeof node.props.testID === 'string' &&
+            node.props.testID.startsWith('service-') &&
+            typeof node.props.onPress === 'function',
+        )
+        .map(node => node.props.testID);
+      expect(serviceIds).toEqual([
+        'service-addon-org.skyplay.anime-sama',
+        'service-org.skyplay.mock.default',
+      ]);
+      await act(async () =>
+        pressable(tree, 'service-addon-org.skyplay.anime-sama')
+          .props.onPress(),
+      );
+      expect(
+        pressable(tree, 'toggle-addon-org.skyplay.anime-sama'),
+      ).toBeDefined();
+    } finally {
+      Native.NativeModules.SkyPlayAddons = previous;
+    }
   });
   test('toolbar and incidental bar focus cannot cancel a tile handoff or overwrite its memory', async () => {
     jest.spyOn(Native, 'findNodeHandle').mockReturnValue(42);
@@ -752,6 +755,20 @@ describe('TV application flows under native Jest mocks', () => {
     expect(pressable(tree, 'source-studio')).toBeDefined();
     expect(pressable(tree, 'source-archive')).toBeDefined();
     expect(pressable(tree, 'detail-primary').props.focusable).toBe(false);
+    const detail = tree.root.findAll(
+      (node) => node.props.testID === 'standalone-detail',
+    )[0]!;
+    expect(
+      detail.findAll((node) => node.props.testID === 'source-picker'),
+    ).toHaveLength(0);
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'source-picker').length,
+    ).toBeGreaterThan(0);
+    await act(async () => pressable(tree, 'source-archive').props.onFocus());
+    await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
+    expect(pressable(tree, 'source-archive').props.focusable).toBe(false);
+    await act(async () => pressable(tree, 'navigation-close').props.onPress());
+    expect(pressable(tree, 'source-archive').props.focusable).toBe(true);
     await act(async () => pressable(tree, 'source-studio').props.onPress());
     expect(pressable(tree, 'source-studio')).toBeUndefined();
     expect(
@@ -804,7 +821,10 @@ describe('TV application flows under native Jest mocks', () => {
       listeners[listeners.length - 1]?.();
     });
     await act(async () =>
-      pressable(tree, 'org.skyplay.mock.default/sous-la-canopee').props.onPress(),
+      pressable(
+        tree,
+        'org.skyplay.mock.default/sous-la-canopee',
+      ).props.onPress(),
     );
     await act(async () => pressable(tree, 'detail-primary').props.onPress());
     expect(pressable(tree, 'source-studio')).toBeUndefined();

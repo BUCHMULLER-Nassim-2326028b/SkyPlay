@@ -1,3 +1,4 @@
+import {mediaMetadata} from '../components/mediaMetadata';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -14,6 +15,7 @@ import type {
   PlaybackSource,
 } from '@skyplay/plugin-sdk';
 import {
+  Fade,
   FocusScope,
   MetroIcon,
   MetroTile,
@@ -24,11 +26,12 @@ import {
   useMotion,
 } from '@skyplay/metro-ui';
 import type { FocusNavigator } from '@skyplay/metro-ui';
+import {addons} from '../addons/client';
+import {addonMedia} from '../addons/catalog';
 import { Artwork } from '../components/Artwork';
-import { Copy, Eyebrow } from '../components/Primitives';
+import { Copy } from '../components/Primitives';
 import { fr } from '../configuration/strings';
-
-const scrimSteps = [0.95, 0.84, 0.66, 0.44, 0.24, 0.1];
+import { navigationPanelStyles as panelStyles } from '../navigation/panelStyles';
 
 /** Full-bleed atmospheric artwork with dark Netflix-style scrim for legibility. */
 export const DetailBackdrop = React.memo(function DetailBackdropView({
@@ -59,17 +62,24 @@ export const DetailBackdrop = React.memo(function DetailBackdropView({
       <View style={styles.backdropArtwork}>
         <Artwork kind={artwork} />
       </View>
-      <View style={styles.scrimLeft} />
-      <View style={styles.scrimGradient}>
-        {scrimSteps.map((opacity, index) => (
-          <View
-            key={index}
-            style={[styles.scrimSlice, { opacity }]}
-          />
-        ))}
-      </View>
-      <View style={styles.scrimTop} />
-      <View style={styles.scrimBottom} />
+      <Fade
+        color={theme.colors.background}
+        alphaStops={[1, 1, 0.94, 0.75, 0.35, 0.06, 0]}
+        style={StyleSheet.absoluteFill}
+      />
+      <Fade
+        color={theme.colors.background}
+        alphaStops={[0.45, 0.12, 0]}
+        vertical
+        style={styles.scrimTop}
+      />
+      <Fade
+        color={theme.colors.background}
+        alphaStops={[0.6, 0.3, 0]}
+        vertical
+        reverse
+        style={styles.scrimBottom}
+      />
     </Animated.View>
   );
 });
@@ -82,11 +92,10 @@ type PickerTarget = {
 };
 
 export function DetailsScreen({
-  item,
+  item: initialItem,
   favorite,
   toggleFavorite,
   available,
-  modalActive = true,
   onSourcePickerChange,
   onRestoreFocus,
   backHandlerRef,
@@ -95,13 +104,17 @@ export function DetailsScreen({
   favorite: boolean;
   toggleFavorite: () => void;
   available: boolean;
-  modalActive?: boolean;
-  onSourcePickerChange?: (open: boolean) => void;
+  onSourcePickerChange: (picker: SourcePickerState | null) => void;
   onRestoreFocus?: (id: string) => void;
   backHandlerRef?: React.MutableRefObject<(() => boolean) | null>;
 }) {
+  const [item, setItem] = useState(initialItem);
+  const [remoteBusy, setRemoteBusy] = useState(false);
+  const [episodeCursor, setEpisodeCursor] = useState<string | null>(null);
+  const sourceRequest = useRef(0);
+  const remoteError = (error: unknown) => error instanceof Error && error.message.includes('HTTP_403') ? fr.readerBlocked : fr.readerUnavailable;
   const episodes = item.episodes ?? [];
-  const hasEpisodes = item.type === 'series' && episodes.length > 0;
+  const hasEpisodes = item.type === 'series' && (episodes.length > 0 || !!item.addonId);
   const [activeEpisodeId, setActiveEpisodeId] = useState(episodes[0]?.id);
   const activeEpisode =
     episodes.find(episode => episode.id === activeEpisodeId) ?? episodes[0];
@@ -109,45 +122,91 @@ export function DetailsScreen({
   const hasSwitchedView = useRef(false);
   const [selectedSource, setSelectedSource] = useState(item.sources[0]?.id);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
+  const pickerRef = useRef<PickerTarget | null>(null);
   const [notice, setNotice] = useState<string>();
 
+  useEffect(() => {
+    if (!initialItem.addonId || !available) return;
+    let active = true;
+    const id = initialItem.addonId;
+    addons.details(id, initialItem.id).then(details => {
+      if (!active) return;
+      const next = addonMedia(id, details);
+      setItem(old => ({...old, ...next, artwork: next.artwork ?? old.artwork, episodes: old.episodes}));
+    }).catch(() => {});
+    if (initialItem.type === 'series') addons.episodes(id, initialItem.id).then(page => {
+      if (!active) return;
+      setItem(old => ({...old, episodes: page.items.map(episode => ({...episode, durationMinutes: episode.durationMinutes ?? null}))}));
+      setEpisodeCursor(page.nextCursor);
+    }).catch(error => {if (active) setNotice(remoteError(error));});
+    return () => {active = false; sourceRequest.current++;};
+  }, [initialItem, available]);
+  const playSource = async (source: PlaybackSource) => {
+    if (source.kind !== 'remote') return;
+    try {await addons.play(source);} catch (error) {setNotice(remoteError(error));}
+  };
   const sourcesFor = (episode?: MediaEpisode) =>
     episode?.sources?.length ? episode.sources : item.sources;
 
-  const primarySources = sourcesFor(activeEpisode);
-  const primaryQuality = primarySources[0]?.quality;
-
   useEffect(
     () => () => {
-      onSourcePickerChange?.(false);
+      onSourcePickerChange(null);
     },
     [onSourcePickerChange],
   );
 
-  const openPicker = (target: PickerTarget) => {
-    setPickerTarget(target);
-    onSourcePickerChange?.(true);
-  };
-
   const closePicker = (restore = true) => {
-    const trigger = pickerTarget?.triggerId;
+    const trigger = pickerRef.current?.triggerId;
+    pickerRef.current = null;
     setPickerTarget(null);
-    onSourcePickerChange?.(false);
-    if (restore && trigger) {
-      onRestoreFocus?.(trigger);
-    }
+    onSourcePickerChange(null);
+    if (restore && trigger) onRestoreFocus?.(trigger);
   };
 
-  const activatePlay = (triggerId: string, episode?: MediaEpisode) => {
+  const openPicker = (target: PickerTarget) => {
+    pickerRef.current = target;
+    setPickerTarget(target);
+    onSourcePickerChange({
+      target,
+      selectedSource,
+      onSelect: source => {
+        setSelectedSource(source.id);
+        if (target.episode) setActiveEpisodeId(target.episode.id);
+        if (source.kind === 'remote') {playSource(source); closePicker(true); return;}
+        setNotice(
+          fr.playbackSelected(
+            target.title,
+            `${source.label} (${source.quality})`,
+          ),
+        );
+        closePicker(true);
+      },
+      onClose: () => {
+        playInterfaceSound('back');
+        closePicker(true);
+      },
+    });
+  };
+
+  const activatePlay = async (triggerId: string, episode?: MediaEpisode) => {
     if (!available) {
-      setNotice(fr.noSources);
+      setNotice(item.addonId ? fr.providerUnavailable : fr.noSources);
       return;
     }
-    const candidateSources = sourcesFor(episode);
-    if (!candidateSources.length) {
-      setNotice(fr.noSources);
-      return;
+    if (item.addonId && item.type === 'series' && !episode) {openEpisodes(); return;}
+    let candidateSources = sourcesFor(episode);
+    if (item.addonId) {
+      if (remoteBusy) return;
+      const request = ++sourceRequest.current;
+      setRemoteBusy(true); setNotice(undefined);
+      try {
+        const result = await addons.sources(item.addonId, item.id, episode?.id);
+        if (request !== sourceRequest.current) return;
+        candidateSources = result.map(source => ({...source, kind: 'remote' as const}));
+      } catch (error) {if (request === sourceRequest.current) setNotice(remoteError(error)); return;}
+      finally {if (request === sourceRequest.current) setRemoteBusy(false);}
     }
+    if (!candidateSources.length) {setNotice(item.addonId ? fr.readerUnavailable : fr.noSources); return;}
     const targetTitle = episode
       ? `${item.title} · ${fr.episodeCode(episode.season, episode.number)}`
       : item.title;
@@ -155,6 +214,7 @@ export function DetailsScreen({
       const single = candidateSources[0]!;
       setSelectedSource(single.id);
       if (episode) setActiveEpisodeId(episode.id);
+      if (single.kind === 'remote') {await playSource(single); return;}
       setNotice(
         fr.playbackSelected(targetTitle, `${single.label} (${single.quality})`),
       );
@@ -207,47 +267,17 @@ export function DetailsScreen({
       ? fr.playEpisode(activeEpisode.season, activeEpisode.number)
       : fr.playContent;
 
-  const primaryHint = !available
-    ? fr.demoBadge
-    : primarySources.length > 1
-    ? fr.sourceCount(primarySources.length)
-    : primaryQuality ?? fr.demoBadge;
-
   const overviewBody = (
     <View style={styles.heroColumn}>
-      <View style={styles.typeRow}>
-        <View style={styles.typeAccent} />
-        <Eyebrow>
-          {item.type === 'movie'
-            ? fr.movie.toUpperCase()
-            : fr.series.toUpperCase()}{' '}
-          · {fr.demonstration}
-        </Eyebrow>
-      </View>
       <Copy lines={2} style={styles.title}>
         {item.title}
       </Copy>
       <View style={styles.metaRow}>
         <Copy style={styles.meta}>
-          {item.year} · {item.genres.slice(0, 3).join(' · ')} ·{' '}
-          {hasEpisodes
-            ? fr.episodeCount(episodes.length)
-            : `${item.durationMinutes} ${fr.min}`}
+          {mediaMetadata(item, true)}
+          {episodes.length > 0 && ` · ${fr.episodeCount(episodes.length)}`}
+          {!item.addonId && ` · ${fr.demoContent}`}
         </Copy>
-        {available && primaryQuality && (
-          <View style={styles.badge}>
-            <Copy style={styles.badgeText}>
-              {primaryQuality.toUpperCase()}
-            </Copy>
-          </View>
-        )}
-        {available && primarySources.length > 1 && (
-          <View style={styles.badge}>
-            <Copy style={styles.badgeText}>
-              {fr.sourceCount(primarySources.length)}
-            </Copy>
-          </View>
-        )}
       </View>
       <Copy lines={4} style={styles.description}>
         {item.description}
@@ -255,9 +285,10 @@ export function DetailsScreen({
       {(activeEpisode || item.episode) && (
         <Copy lines={1} style={styles.episode}>
           {activeEpisode
-            ? `${fr.episodeCode(activeEpisode.season, activeEpisode.number)} — ${
-                activeEpisode.title
-              }`
+            ? `${fr.episodeCode(
+                activeEpisode.season,
+                activeEpisode.number,
+              )} — ${activeEpisode.title}`
             : item.episode}
         </Copy>
       )}
@@ -267,7 +298,7 @@ export function DetailsScreen({
           variant="control"
           label={primaryLabel}
           onPress={() => activatePlay('detail-primary', activeEpisode)}
-          style={[styles.actionRow, styles.primaryAction]}
+          style={styles.actionRow}
         >
           <View style={styles.actionInner}>
             <View style={styles.actionLead}>
@@ -276,7 +307,6 @@ export function DetailsScreen({
                 {primaryLabel}
               </Copy>
             </View>
-            <Copy style={styles.actionMeta}>{primaryHint}</Copy>
           </View>
         </MetroTile>
         {hasEpisodes && (
@@ -294,9 +324,6 @@ export function DetailsScreen({
                   {fr.episodes}
                 </Copy>
               </View>
-              <Copy style={styles.actionMeta}>
-                {fr.episodeCount(episodes.length)}
-              </Copy>
             </View>
           </MetroTile>
         )}
@@ -309,9 +336,7 @@ export function DetailsScreen({
         >
           <View style={styles.actionInner}>
             <View style={styles.actionLead}>
-              <Copy style={styles.favoriteGlyph}>
-                {favorite ? '✓' : '＋'}
-              </Copy>
+              <Copy style={styles.favoriteGlyph}>{favorite ? '✓' : '＋'}</Copy>
               <Copy lines={1} style={styles.actionText}>
                 {favorite ? fr.unfavorite : fr.favorite}
               </Copy>
@@ -319,25 +344,14 @@ export function DetailsScreen({
           </View>
         </MetroTile>
       </View>
-      <View style={styles.noticeSlot}>
-        {notice ? (
-          <View
-            testID="detail-notice"
-            style={[
-              styles.noticeBox,
-              !available && styles.noticeBoxMuted,
-            ]}
-          >
-            <Copy lines={2} style={styles.notice}>
-              {notice}
-            </Copy>
-          </View>
-        ) : (
-          <Copy lines={1} style={styles.fictionCaption}>
-            {fr.studioName} · {fr.fictitiousCreation}
+      {remoteBusy && <Copy>{fr.readerResolving}</Copy>}
+      {notice && (
+        <View testID="detail-notice" style={styles.noticeBox}>
+          <Copy lines={3} style={styles.notice}>
+            {notice}
           </Copy>
-        )}
-      </View>
+        </View>
+      )}
     </View>
   );
 
@@ -375,6 +389,14 @@ export function DetailsScreen({
         style={styles.episodesList}
         contentContainerStyle={styles.episodesListContent}
         removeClippedSubviews={false}
+        ListFooterComponent={episodeCursor && item.addonId ? <MetroTile id="episodes-more" variant="control" label={fr.episodesMore} style={styles.actionRow} onPress={async () => {
+          if (remoteBusy) return;
+          const request = ++sourceRequest.current; setRemoteBusy(true);
+          try {const page = await addons.episodes(item.addonId!, item.id, episodeCursor); if (request !== sourceRequest.current) return;
+            setItem(old => ({...old, episodes: [...(old.episodes ?? []), ...page.items.filter(episode => !(old.episodes ?? []).some(existing => existing.id === episode.id)).map(episode => ({...episode, durationMinutes: episode.durationMinutes ?? null}))]})); setEpisodeCursor(page.nextCursor);
+          } catch(error) {if (request === sourceRequest.current) setNotice(remoteError(error));}
+          finally {if (request === sourceRequest.current) setRemoteBusy(false);}
+        }}><Copy>{fr.episodesMore}</Copy></MetroTile> : null}
         renderItem={({ item: episode }) => {
           const epSources = sourcesFor(episode);
           const isActive = episode.id === activeEpisode?.id;
@@ -387,10 +409,7 @@ export function DetailsScreen({
                 episode.title
               }`}
               onPress={() => activatePlay(`episode-${episode.id}`, episode)}
-              style={[
-                styles.episodeRow,
-                isActive && styles.episodeRowActive,
-              ]}
+              style={[styles.episodeRow, isActive && styles.episodeRowActive]}
             >
               <View style={styles.episodeRowInner}>
                 <View style={styles.episodeThumb}>
@@ -413,7 +432,7 @@ export function DetailsScreen({
                 </View>
                 <View style={styles.episodeTrailing}>
                   <Copy style={styles.episodeDuration}>
-                    {episode.durationMinutes} {fr.min}
+                    {episode.durationMinutes ? `${episode.durationMinutes} ${fr.min}` : ''}
                   </Copy>
                   {available && epSources.length > 1 && (
                     <Copy style={styles.episodeSourcesMeta}>
@@ -429,11 +448,7 @@ export function DetailsScreen({
       {notice && (
         <View
           testID="detail-notice"
-          style={[
-            styles.noticeBox,
-            styles.episodesNotice,
-            !available && styles.noticeBoxMuted,
-          ]}
+          style={[styles.noticeBox, styles.episodesNotice]}
         >
           <Copy lines={2} style={styles.notice}>
             {notice}
@@ -448,7 +463,9 @@ export function DetailsScreen({
       <View
         style={styles.stage}
         pointerEvents={pickerTarget ? 'none' : 'auto'}
-        importantForAccessibility={pickerTarget ? 'no-hide-descendants' : 'auto'}
+        importantForAccessibility={
+          pickerTarget ? 'no-hide-descendants' : 'auto'
+        }
       >
         {view === 'episodes' && hasEpisodes ? (
           <Panorama
@@ -474,47 +491,24 @@ export function DetailsScreen({
           overviewBody
         )}
       </View>
-      {pickerTarget && (
-        <SourcePicker
-          target={pickerTarget}
-          selectedSource={selectedSource}
-          enabled={modalActive}
-          onSelect={source => {
-            setSelectedSource(source.id);
-            if (pickerTarget.episode) {
-              setActiveEpisodeId(pickerTarget.episode.id);
-            }
-            setNotice(
-              fr.playbackSelected(
-                pickerTarget.title,
-                `${source.label} (${source.quality})`,
-              ),
-            );
-            closePicker(true);
-          }}
-          onClose={() => {
-            playInterfaceSound('back');
-            closePicker(true);
-          }}
-        />
-      )}
     </View>
   );
 }
 
-function SourcePicker({
+export type SourcePickerState = {
+  target: PickerTarget;
+  selectedSource?: string;
+  onSelect: (source: PlaybackSource) => void;
+  onClose: () => void;
+};
+
+export function SourcePicker({
   target,
   selectedSource,
   enabled,
   onSelect,
   onClose,
-}: {
-  target: PickerTarget;
-  selectedSource?: string;
-  enabled: boolean;
-  onSelect: (source: PlaybackSource) => void;
-  onClose: () => void;
-}) {
+}: SourcePickerState & { enabled: boolean }) {
   const navigator = useRef<FocusNavigator>(null);
   const memory = useRef<Record<string, string>>({});
   const initialSource =
@@ -522,11 +516,19 @@ function SourcePicker({
     target.sources[0]!;
   const initialId = `source-${initialSource.id}`;
   const wanted = useRef<string | null>(initialId);
+  useEffect(() => {
+    if (!enabled) return;
+    wanted.current = memory.current['detail-sources'] ?? initialId;
+    if (navigator.current?.target(wanted.current))
+      navigator.current.request(wanted.current);
+  }, [enabled, initialId]);
 
   return (
     <View
       testID="source-picker"
-      style={styles.pickerOverlay}
+      style={[panelStyles.overlay, styles.pickerOverlay]}
+      pointerEvents={enabled ? 'auto' : 'none'}
+      importantForAccessibility={enabled ? 'auto' : 'no-hide-descendants'}
       accessibilityViewIsModal
     >
       <Pressable
@@ -535,9 +537,9 @@ function SourcePicker({
         focusable={false}
         accessible={false}
         onPress={onClose}
-        style={styles.pickerBackdrop}
+        style={panelStyles.backdrop}
       />
-      <View style={styles.pickerPanel}>
+      <View style={panelStyles.panel}>
         <Panorama
           direction={1}
           axis="x"
@@ -569,26 +571,24 @@ function SourcePicker({
               trapFocusRight
               trapFocusUp
               trapFocusDown
-              style={styles.pickerInner}
+              style={panelStyles.inner}
             >
-              <View style={styles.pickerHeader}>
-                <View style={{ flex: 1 }}>
-                  <Eyebrow>{fr.chooseSource.toUpperCase()}</Eyebrow>
-                  <Copy lines={2} style={styles.pickerTitle}>
-                    {target.title}
-                  </Copy>
-                </View>
+              <View style={[panelStyles.heading, styles.pickerHeading]}>
+                <Copy style={panelStyles.title}>{fr.sourcesTitle}</Copy>
                 <MetroTile
                   id="source-picker-close"
                   sound={false}
                   variant="control"
                   label={fr.closeSources}
                   onPress={onClose}
-                  style={styles.pickerClose}
+                  style={panelStyles.close}
                 >
                   <Copy style={{ fontSize: 24 }}>×</Copy>
                 </MetroTile>
               </View>
+              <Copy lines={2} style={styles.pickerContext}>
+                {target.title}
+              </Copy>
               <View style={styles.pickerList}>
                 {target.sources.map(source => {
                   const isSelected = source.id === selectedSource;
@@ -597,29 +597,28 @@ function SourcePicker({
                       key={source.id}
                       id={`source-${source.id}`}
                       variant="control"
-                      label={`${source.label}, ${source.quality}, ${source.language}, ${fr.fictionalSource}`}
+                      label={`${source.label}, ${source.quality}, ${source.language}, ${source.kind === 'mock' ? fr.fictionalSource : fr.sourceLive}`}
                       onPress={() => onSelect(source)}
                       selected={isSelected}
                       style={[
+                        panelStyles.row,
                         styles.sourceRow,
-                        isSelected && styles.sourceRowSelected,
+                        isSelected && panelStyles.activeRow,
                       ]}
                     >
                       <View style={styles.sourceRowInner}>
                         <Copy lines={1} style={styles.sourceName}>
-                          {isSelected ? '◉  ' : '○  '}
                           {source.label}
                         </Copy>
                         <Copy style={styles.sourceMeta}>
-                          {source.quality} · {source.language.toUpperCase()} ·{' '}
-                          {fr.demoBadge}
+                          {source.quality} · {source.language?.toUpperCase()}
                         </Copy>
                       </View>
                     </MetroTile>
                   );
                 })}
               </View>
-              <Copy style={styles.pickerNotice}>{fr.sourceMock}</Copy>
+              <Copy style={styles.pickerNotice}>{target.sources.every(source => source.kind === 'mock') ? fr.sourceMock : fr.sourceLive}</Copy>
             </TVFocusGuideView>
           </FocusScope>
         </Panorama>
@@ -640,43 +639,19 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 260,
   },
-  scrimLeft: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    width: 420,
-    backgroundColor: theme.colors.background,
-  },
-  scrimGradient: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 420,
-    width: 620,
-    flexDirection: 'row',
-  },
-  scrimSlice: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-  },
   scrimTop: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 112,
-    backgroundColor: theme.colors.background,
-    opacity: 0.45,
+    height: 180,
   },
   scrimBottom: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 140,
-    backgroundColor: theme.colors.background,
-    opacity: 0.55,
+    height: 200,
   },
   layout: {
     flex: 1,
@@ -689,17 +664,6 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     justifyContent: 'center',
     paddingBottom: 12,
-  },
-  typeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 10,
-  },
-  typeAccent: {
-    width: 18,
-    height: 3,
-    backgroundColor: theme.colors.accent,
   },
   title: {
     fontSize: 52,
@@ -716,22 +680,11 @@ const styles = StyleSheet.create({
   },
   meta: {
     color: theme.colors.muted,
-    fontSize: 15,
-  },
-  badge: {
-    borderWidth: 1,
-    borderColor: theme.colors.dim,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  badgeText: {
-    fontSize: 11,
-    letterSpacing: 1,
-    color: theme.colors.text,
+    fontSize: 16,
   },
   description: {
-    fontSize: 17,
-    lineHeight: 26,
+    fontSize: 18,
+    lineHeight: 27,
     color: theme.colors.muted,
     marginBottom: 14,
   },
@@ -746,14 +699,9 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   actionRow: {
-    height: 48,
+    height: 54,
     backgroundColor: theme.colors.surface,
     justifyContent: 'center',
-  },
-  primaryAction: {
-    backgroundColor: theme.colors.surfaceLight,
-    borderLeftWidth: 3,
-    borderLeftColor: theme.colors.accent,
   },
   actionInner: {
     flex: 1,
@@ -770,41 +718,22 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   actionText: {
-    fontSize: 16,
-    fontWeight: '400',
-  },
-  actionMeta: {
-    fontSize: 12,
-    color: theme.colors.muted,
+    fontSize: 22,
+    fontWeight: '300',
   },
   favoriteGlyph: {
     width: 18,
     textAlign: 'center',
     fontSize: 16,
   },
-  noticeSlot: {
-    minHeight: 46,
-    justifyContent: 'center',
-  },
   noticeBox: {
-    backgroundColor: theme.colors.overlay,
-    borderLeftWidth: 3,
-    borderLeftColor: theme.colors.accent,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  noticeBoxMuted: {
-    borderLeftColor: theme.colors.dim,
+    maxWidth: 520,
+    marginTop: 6,
   },
   notice: {
     fontSize: 13,
     lineHeight: 19,
     color: theme.colors.muted,
-  },
-  fictionCaption: {
-    fontSize: 11,
-    letterSpacing: 2,
-    color: theme.colors.dim,
   },
   episodesRoot: {
     flex: 1,
@@ -917,81 +846,26 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   pickerOverlay: {
-    position: 'absolute',
-    left: -48,
-    right: -48,
-    top: -(30 + theme.layout.headerHeight + theme.layout.headerContentGap),
-    bottom: -34,
     zIndex: 900,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
   },
-  pickerBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: theme.colors.overlay,
-    opacity: 0.78,
-  },
-  pickerPanel: {
-    width: 460,
-    height: 720,
-    backgroundColor: theme.colors.background,
-    borderLeftWidth: 1,
-    borderLeftColor: theme.colors.line,
-  },
-  pickerInner: {
-    flex: 1,
-    paddingHorizontal: 36,
-    paddingTop: 42,
-    paddingBottom: 32,
-  },
-  pickerHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 16,
+  pickerHeading: { marginBottom: 12 },
+  pickerContext: {
+    fontSize: 22,
+    fontWeight: '300',
+    color: theme.colors.muted,
     marginBottom: 28,
   },
-  pickerTitle: {
-    fontSize: 28,
-    fontWeight: '200',
-    marginTop: 8,
-  },
-  pickerClose: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.surface,
-  },
-  pickerList: {
-    gap: 10,
-    flex: 1,
-  },
-  sourceRow: {
-    height: 64,
-    backgroundColor: theme.colors.surface,
-    borderLeftWidth: 3,
-    borderLeftColor: 'transparent',
-  },
-  sourceRowSelected: {
-    borderLeftColor: theme.colors.accent,
-  },
+  pickerList: { flex: 1 },
+  sourceRow: { height: 76 },
   sourceRowInner: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     paddingHorizontal: 16,
-    gap: 12,
+    gap: 2,
   },
-  sourceName: {
-    fontSize: 17,
-    flex: 1,
-  },
-  sourceMeta: {
-    fontSize: 12,
-    color: theme.colors.muted,
-  },
+  sourceName: { fontSize: 25, fontWeight: '300' },
+  sourceMeta: { fontSize: 14, color: theme.colors.muted },
   pickerNotice: {
     fontSize: 13,
     lineHeight: 20,

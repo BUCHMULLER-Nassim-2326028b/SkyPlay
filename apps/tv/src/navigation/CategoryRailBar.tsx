@@ -46,7 +46,7 @@ export function CategoryRailBar<T extends string>({
   useImperativeHandle(destinationRef, () => setDestination, []);
   const Surface = nativeCategoryBar ? NativeCategoryBar! : View;
   const choose = (next: T) => {
-    if (next === active) return;
+    if (!enabled || next === active) return;
     playCategorySound(pages.indexOf(active), pages.indexOf(next));
     onSelect(next);
   };

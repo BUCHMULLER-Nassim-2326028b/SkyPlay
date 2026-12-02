@@ -1,3 +1,4 @@
+import {mediaMetadata} from './mediaMetadata';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
@@ -115,7 +116,7 @@ export function MediaCard({
           {item.title}
         </Copy>
         <Copy lines={1} style={styles.cardMeta}>
-          {item.year} · {item.genres[0]}
+          {mediaMetadata(item)}
         </Copy>
       </View>
     </MetroTile>

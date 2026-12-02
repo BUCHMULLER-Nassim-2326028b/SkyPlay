@@ -1,5 +1,43 @@
 # Validation réellement exécutée
 
+## Écran de gestion des extensions — 2 décembre 2026
+
+`npm run typecheck`, le lint ciblé sur `AddonsScreen.tsx` et `SkyPlayApp.tsx`, les **15 suites / 86 tests** et `npm run bundle:android` passent. Le parcours Addons vérifie l’import, l’activation explicite, l’ouverture du catalogue, la demande de sources, l’appel du pont de lecture et les deux retours avec restauration du focus. Le lint global reste en échec sur deux diagnostics hors de cet écran : `useInstalledCatalog.ts:41` et `DetailsScreen.tsx:142`. Aucun APK ni lecture réelle sur appareil n’est validé.
+
+## Résolveurs Anime-Sama — 2 décembre 2026
+
+Les tests ciblés passent pour les références publiques `lien:` avec jeton, l’extraction HLS/MP4, les chemins relatifs, le décodage P.A.C.K. borné, les domaines inconnus, les redirections externes refusées et le repli après erreur d’un lecteur. Le SDK transmet un Referer validé au transport et le contrat de source le conserve pour le futur lecteur. Le dernier essai réseau de résolution a reçu HTTP 403 ; aucune lecture réelle n’est validée. Les protections nécessitant un navigateur, Sibnet et le contrôle de santé des flux de l’API Python ne sont pas portés. Aucun APK ni aperçu lancé.
+
+## Fournisseur autonome Anime-Sama — 2 décembre 2026
+
+TypeScript, lint et le bundle Android passent. Le package `@skyplay/anime-sama-plugin` est lié comme workspace et ses quatre tests hors ligne passent. Un cinquième test local passe sur les réponses publiques réellement téléchargées : catalogue `.to`, recherche Naruto (six résultats annoncés par le serveur) et liste déclarative de la saison 1 de Frieren (28 épisodes). Aucun script du site n’est exécuté. Les fichiers `episodes.js` essayés retournaient 403/404 ; la page actuelle contient directement les tableaux de références `lien:<id>`.
+
+La lecture n’est pas validée : les références actuelles et les lecteurs intégrés n’ont pas encore de résolveur pris en charge. La méthode de sources refuse ces lecteurs et accepte seulement les URL directes statiques. Les écrans TV ne consomment pas encore le fournisseur 0.2. Aucun APK, installation, aperçu, compte ou lecture vidéo réelle n’est lancé.
+
+## Gestionnaire des fournisseurs réels — 2 décembre 2026
+
+TypeScript, lint et le bundle Android passent. Les **12 suites / 75 tests** passent : appels de catalogue, recherche, fiche, épisodes et sources ; absence de métadonnées inventées ; domaines refusés, URL avec identifiants et redirections ; désactivation pendant une requête, réactivation et fournisseur ignorant l’annulation jusqu’au délai. Aucun appel réseau réel, lecteur ou APK n’est validé par ces tests. Les écrans TV restent raccordés au gestionnaire de démonstration 0.1 ; le nouveau gestionnaire est testé indépendamment avec des fournisseurs simulés. Aucun APK compilé ni aperçu lancé.
+
+## Catégorie choisie depuis Navigation — 2 décembre 2026
+
+La barre native ne déduit désormais la catégorie que d’une vraie tuile précédemment focalisée dans le rail. Une arrivée depuis Navigation ne reprend plus le groupe de l’ancienne position de caméra. Les choix explicites de catégorie avancent aussi la révision partagée. TypeScript et lint passent ; la correction Kotlin nécessite un nouvel APK pour vérification physique. Aucun APK ni aperçu lancé.
+
+## Retour à un slide global — 2 décembre 2026
+
+TypeScript, lint, les **10 suites / 69 tests** et le bundle Android passent après suppression du système de sortie individuelle des tuiles. Le nouveau test vérifie l’absence d’animation globale au premier affichage, le démontage immédiat de l’écran précédent et un seul slide de destination utilisant le pilote natif, sans délai ajouté. Les parcours existants valident les catégories, panneaux, sources, retours et mémoires de focus. Aucun changement Kotlin, APK, installation ou aperçu ; la fluidité réelle reste à vérifier sur TV. Cette révision remplace la cascade décrite dans l’entrée historique suivante.
+
+## Fiche épurée et sources cohérentes avec Navigation — 2 décembre 2026
+
+TypeScript, lint, les **10 suites / 68 tests** et le bundle Android passent après le partage des styles des panneaux. Les parcours existants couvrent sélection des sources, suspension sous Navigation, retours, épisodes et favoris. Aucun test de simple copie de valeurs de style n’est ajouté. Les commandes de la fiche utilisent désormais une typographie Jost Light plus grande ; les indications fictives restent présentes dans les métadonnées et le panneau. Aucun changement Kotlin, APK, installation ou aperçu : les proportions et la lisibilité réelles restent à confirmer sur TV.
+
+## Fondus, panneau des sources et son de déplacement — 2 décembre 2026
+
+`npm run typecheck`, `npm run lint`, les **10 suites / 68 tests** et `npm run bundle:android` passent. Le parcours des sources vérifie que le panneau est hors du contenu de la fiche, que les actions sous-jacentes sont désactivées et que Navigation suspend puis rend les sources accessibles. Les retours depuis les sources et les épisodes restent couverts. Les mocks JS ne prouvent pas le placement graphique ni les transitions de focus Android.
+
+Le MP3 de déplacement édité par l’utilisateur est conservé : SHA-256 `be5c404ba37cdfdc1ea657aa6437688bf956e27da9200d6728764654442b6641`. Sa copie WAV utilisée par SoundPool contient 1 057 échantillons stéréo à 44,1 kHz, strictement identiques au décodage PCM 16 bits du MP3. SHA-256 WAV : `bb4646e12e0976a01dc7d8ec6785f237523610206e15abcf4c06a11969a9e001`. La réduction volontaire du son n’est pas annulée. Les associations gauche/droite et les autres sons restent conservés.
+
+Aucune compilation Gradle, installation ou preview. Le shader `LinearGradient`, l’observation des déplacements réels du focus et le chargement WAV exigent un nouvel APK ; leur rendu et leur audibilité sur la TV restent à vérifier. La lecture des journaux SoundPool de l’AVD connecté n’a retourné aucune entrée et ne valide pas le correctif audio. Voir ADR 0019 et la référence des sons.
+
 ## Sens des sons de slide — 2 décembre 2026
 
 Les associations des ressources gauche/droite sont permutées dans le lecteur Kotlin commun, à la demande de l’utilisateur. Les chemins natifs et JS conservent leurs directions logiques et utilisent donc tous cette correction sans permutation supplémentaire. Les MP3 restent inchangés. Aucun APK ni écoute sur appareil n’est exécuté ; la correction audio sera disponible après reconstruction.

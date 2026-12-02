@@ -26,6 +26,7 @@ const labels = {
 export function LibraryScreen({
   items,
   activeItems,
+  enabledAddonIds = [],
   state,
   open,
   browse,
@@ -33,6 +34,7 @@ export function LibraryScreen({
 }: {
   items: CatalogItem[];
   activeItems: CatalogItem[];
+  enabledAddonIds?: string[];
   state: LibraryState;
   open: (item: CatalogItem) => void;
   browse: () => void;
@@ -40,8 +42,8 @@ export function LibraryScreen({
 }) {
   const [filter, setFilter] = useState(state.filter);
   const active = useMemo(
-    () => new Map(activeItems.map(item => [item.key, item])),
-    [activeItems],
+    () => new Map([...items.filter(item => item.addonId && enabledAddonIds.includes(item.addonId)), ...activeItems].map(item => [item.key, item])),
+    [activeItems, items, enabledAddonIds],
   );
   const favorites = useMemo(
     () => items.map(item => active.get(item.key) ?? item),

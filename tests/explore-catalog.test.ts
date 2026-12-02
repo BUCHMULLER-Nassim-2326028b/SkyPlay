@@ -68,7 +68,7 @@ test('Explorer intersects type, genre and accent-insensitive search without muta
   const movies = collectionItems(items, 'movies');
   expect(movies.every((item) => item.type === 'movie')).toBe(true);
   expect(movies.map((item) => item.year)).toEqual(
-    movies.map((item) => item.year).sort((a, b) => b - a),
+    movies.map((item) => item.year).sort((a, b) => (b ?? 0) - (a ?? 0)),
   );
   expect(
     collectionItems(items, 'series', 'Anime').map((item) => item.id),

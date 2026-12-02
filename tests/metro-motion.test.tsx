@@ -21,6 +21,40 @@ describe('Metro animation lifecycle', () => {
       await act(async () => tree?.unmount());
     }
     jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+  test('a screen transition replaces the previous screen immediately and starts one native slide without delay', async () => {
+    const timing = jest.spyOn(Animated, 'timing');
+    const screen = (id: string, animate: boolean) => (
+      <Panorama
+        key={id}
+        direction={1}
+        animate={animate}
+        duration={theme.motion.panel}
+      >
+        <MetroTile id={id} label={id} variant="control" onPress={jest.fn()}>
+          {id}
+        </MetroTile>
+      </Panorama>
+    );
+    await act(async () => {
+      tree = Renderer.create(screen('home', false));
+    });
+    expect(timing).not.toHaveBeenCalled();
+    await act(async () => tree?.update(screen('detail', true)));
+    expect(
+      tree!.root.findAll((node) => node.props.testID === 'home'),
+    ).toHaveLength(0);
+    expect(
+      tree!.root.findAll((node) => node.props.testID === 'detail').length,
+    ).toBeGreaterThan(0);
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing.mock.calls[0]?.[1]).toMatchObject({
+      duration: theme.motion.panel,
+      useNativeDriver: true,
+      toValue: 1,
+    });
+    expect(timing.mock.calls[0]?.[1].delay).toBeUndefined();
   });
   test('native geometry keeps exact focus targets without measuring the category on every move', async () => {
     const navigator = React.createRef<FocusNavigator>();
@@ -296,7 +330,8 @@ describe('Metro animation lifecycle', () => {
     });
     const tile = tree!.root.findAll(
       (node) =>
-        node.props?.testID === 'tile' && typeof node.props?.onPress === 'function',
+        node.props?.testID === 'tile' &&
+        typeof node.props?.onPress === 'function',
     )[0]!;
     await act(async () => {
       tile.props.onPress();

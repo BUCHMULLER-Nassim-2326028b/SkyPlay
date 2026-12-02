@@ -47,13 +47,20 @@ import { DiscoveryScreen } from '../screens/DiscoveryScreen';
 import { CatalogHubScreen } from '../screens/CatalogHubScreen';
 import type { CatalogCategory } from '../screens/CatalogHubScreen';
 import { builtInServices } from './builtInServices';
-import { DetailBackdrop, DetailsScreen } from '../screens/DetailsScreen';
+import {
+  DetailBackdrop,
+  DetailsScreen,
+  SourcePicker,
+} from '../screens/DetailsScreen';
+import type { SourcePickerState } from '../screens/DetailsScreen';
 import { ExtensionsScreen } from '../screens/ExtensionsScreen';
 import { LiveScreen } from '../screens/LiveScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { useCatalog } from './useCatalog';
 import { HubBar } from '../navigation/HubBar';
 import { GlobalNavigation } from '../navigation/GlobalNavigation';
+import { AddonsScreen } from '../screens/AddonsScreen';
+import { addons as addonRuntime } from '../addons/client';
 import {
   nativeCategoryBar,
   parseCategorySelection,
@@ -72,7 +79,7 @@ type Route =
   | { kind: 'genres'; mediaType: CollectionType }
   | { kind: 'collection'; mediaType: CollectionType; genre?: string }
   | { kind: 'extensions'; tab?: 'installed' | 'available'; serviceId?: string }
-  | { kind: 'settings' | 'catalog' | 'browse' };
+  | { kind: 'settings' | 'catalog' | 'browse' | 'addons' };
 const hubs = HUBS;
 const ToolsSurface = nativeToolNavigation ? NativeTools! : View;
 const keyOfRoute = (route: Route) =>
@@ -112,17 +119,27 @@ function Clock() {
 }
 
 export default function SkyPlayApp() {
-  const [startupEntrance] = useState(() => new StartupEntrance('home'));
   const [manager] = useState(() => {
     const instance = new PluginManager();
     instance.register(new MockPlugin());
     return instance;
   });
-  const { snapshot, recentItems, loading, plugins } = useCatalog(manager);
+  const {
+    snapshot,
+    recentItems,
+    loading,
+    plugins,
+    enabledAddonIds,
+    installedAddons,
+  } = useCatalog(manager);
   const [routes, setRoutes] = useState<Route[]>([{ kind: 'hub', hub: 'home' }]);
+  const [startupEntrance] = useState(() => new StartupEntrance('home'));
   const [direction, setDirection] = useState(1);
+  const [hasOpenedScreen, setHasOpenedScreen] = useState(false);
   const detailBackRef = useRef<(() => boolean) | null>(null);
-  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [detailPicker, setDetailPicker] = useState<SourcePickerState | null>(
+    null,
+  );
   const [rail] = useState(() => new HubRail());
   const [searchRevision, setSearchRevision] = useState(0);
   const collectionPositions = useRef(new Map<string, HubPosition>());
@@ -193,6 +210,7 @@ export default function SkyPlayApp() {
   activeRouteKey.current = routeKey;
   const push = useCallback(
     (next: Route) => {
+      setHasOpenedScreen(true);
       startupEntrance.close();
       setFocusLayer('content');
       pendingFocus.current = {
@@ -329,6 +347,9 @@ export default function SkyPlayApp() {
       return;
     }
     startupEntrance.close();
+    // Explicit navigation supersedes queued native category acknowledgements.
+    barRevisionRef.current += 1;
+    setBarRevision(barRevisionRef.current);
     setDirection(hubs.indexOf(next) >= hubs.indexOf(hub) ? 1 : -1);
     contentDestination.current = null;
     setFocusLayer(zone === 'bar' ? 'bar' : 'content');
@@ -368,10 +389,19 @@ export default function SkyPlayApp() {
   const initial =
     route.kind === 'detail'
       ? 'detail-primary'
+      : route.kind === 'addons'
+      ? 'addon-import'
       : route.kind === 'extensions'
       ? route.tab === 'available'
         ? 'extensions-available'
-        : `toggle-${route.serviceId ?? plugins[0]?.instanceId}`
+        : route.serviceId &&
+          installedAddons.some(addon => addon.id === route.serviceId)
+        ? `toggle-addon-${route.serviceId}`
+        : route.serviceId
+        ? `toggle-${route.serviceId}`
+        : installedAddons[0]
+        ? `toggle-addon-${installedAddons[0].id}`
+        : `toggle-${plugins[0]?.instanceId}`
       : route.kind === 'settings'
       ? 'settings-motion'
       : route.kind === 'guide'
@@ -635,9 +665,8 @@ export default function SkyPlayApp() {
       <DetailsScreen
         item={item}
         favorite={!!favorites[item.key]}
-        available={snapshot.items.some(i => i.key === item.key)}
-        modalActive={!menuOpen}
-        onSourcePickerChange={setDetailModalOpen}
+        available={item.addonId ? enabledAddonIds.includes(item.addonId) : snapshot.items.some(i => i.key === item.key)}
+        onSourcePickerChange={setDetailPicker}
         onRestoreFocus={restoreRouteFocus}
         backHandlerRef={detailBackRef}
         toggleFavorite={() =>
@@ -653,11 +682,22 @@ export default function SkyPlayApp() {
         }
       />
     );
+  } else if (route.kind === 'addons') {
+    content = (
+      <AddonsScreen
+        restoreFocus={restoreRouteFocus}
+        backHandlerRef={detailBackRef}
+      />
+    );
   } else if (route.kind === 'extensions') {
     content = (
       <ExtensionsScreen
+        openAddons={() => push({ kind: 'addons' })}
         manager={manager}
         plugins={plugins}
+        installedAddons={installedAddons}
+        setAddonEnabled={addonRuntime.enable}
+        openAddonCatalog={() => goHub('explore')}
         initialTab={route.tab}
         initialId={route.serviceId}
         available={builtInServices.map(service => service.manifest)}
@@ -694,6 +734,7 @@ export default function SkyPlayApp() {
       <CatalogHubScreen
         items={snapshot.items}
         plugins={plugins}
+        installedAddons={installedAddons}
         recentItems={recentItems}
         open={open}
         search={openSearch}
@@ -851,6 +892,7 @@ export default function SkyPlayApp() {
         <LibraryScreen
           items={Object.values(favorites)}
           activeItems={snapshot.items}
+          enabledAddonIds={enabledAddonIds}
           state={libraryState}
           browse={() => goHub('explore')}
           restoreFocus={id => {
@@ -884,7 +926,7 @@ export default function SkyPlayApp() {
             group={routeKey}
             initial={initial}
             direction={inputDirection}
-            enabled={!menuOpen && !detailModalOpen}
+            enabled={!menuOpen && !detailPicker}
             nativeGeometry
             onFocus={onFocused}
             acceptFocus={allowFocus}
@@ -898,9 +940,9 @@ export default function SkyPlayApp() {
           >
             <View
               style={styles.shell}
-              pointerEvents={menuOpen ? 'none' : 'auto'}
+              pointerEvents={menuOpen || detailPicker ? 'none' : 'auto'}
               importantForAccessibility={
-                menuOpen ? 'no-hide-descendants' : 'auto'
+                menuOpen || detailPicker ? 'no-hide-descendants' : 'auto'
               }
             >
               {route.kind === 'hub' ? (
@@ -1037,15 +1079,19 @@ export default function SkyPlayApp() {
                 />
               )}
               <View style={styles.content}>
-                {route.kind === 'hub' ? (
-                  content
-                ) : (
-                  <Panorama key={routeKey} direction={direction}>
-                    {content}
-                  </Panorama>
-                )}
+                <Panorama
+                  key={route.kind === 'hub' ? 'dashboard' : routeKey}
+                  direction={direction}
+                  animate={hasOpenedScreen}
+                  duration={theme.motion.panel}
+                >
+                  {content}
+                </Panorama>
               </View>
             </View>
+            {detailPicker && (
+              <SourcePicker {...detailPicker} enabled={!menuOpen} />
+            )}
             {menuOpen && (
               <GlobalNavigation
                 active={hub}

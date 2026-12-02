@@ -14,4 +14,8 @@ L’ouverture d’une fiche de contenu déclenchait une rotation 3D de départ (
 
 ## Validation et limites
 
+Le sélecteur est composé sur le canevas racine, au même niveau que la navigation globale, hors du conteneur animé de la fiche. Il n’utilise plus de marges négatives pour simuler un plein écran : ces débordements étaient découpés par la texture matérielle Android. La fiche reste montée, son focus et ses interactions sont suspendus ; le panneau conserve sa propre mémoire lors de l’ouverture de Navigation, puis restitue le déclencheur exact à sa fermeture.
+
+Les voiles de la fiche et les estompes du rail utilisent un composant Metro `Fade`, rendu avec `LinearGradient` et un Paint réutilisé côté Android. Le shader est recalculé uniquement lorsque ses propriétés ou dimensions changent. Un repli fin conserve le rendu JS avec un ancien binaire, sans dépendance de domaine ni bibliothèque supplémentaire. Le nouveau composant natif nécessite une reconstruction de l’APK.
+
 Les tests JS vérifient la transition par slide, le déclenchement immédiat des tuiles sans rotation 3D, le nouveau contrat d’épisodes, l’ouverture du sélecteur uniquement à partir de deux sources et les retours successifs. Le rendu réel du voile, la fluidité de la liste d’épisodes et des slides sur matériel TV physique restent à mesurer.

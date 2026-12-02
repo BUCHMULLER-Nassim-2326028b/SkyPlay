@@ -3,6 +3,7 @@ import {
   ChannelsSchema,
   ManifestSchema,
 } from '@skyplay/plugin-sdk';
+export {RemoteProviderManager, providerHttp} from './RemoteProviderManager';
 import type {
   CatalogItem,
   Channel,

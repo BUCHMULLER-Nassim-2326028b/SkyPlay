@@ -9,6 +9,7 @@ import { fr } from '../configuration/strings';
 import type { HubPosition, MediaFilter } from '../navigation/rail';
 import { searchCatalog } from './exploreCatalog';
 import { searchSuggestions } from './searchSuggestions';
+import {useAddonSearch} from '../addons/useAddonSearch';
 
 const posterWidth = (808 - 16 - 3 * 12) / 4;
 const posterHeight = posterWidth * 1.5 + 66;
@@ -40,9 +41,11 @@ export function CatalogResultsScreen({
   const list = useRef<FlatList<CatalogItem>>(null);
   const initialOffset = useRef(position.scrollOffset);
   const restored = useRef(false);
+  const remoteResults = useAddonSearch(query, enabled);
+  const searchableItems = useMemo(() => [...new Map([...items, ...remoteResults].map(item => [item.key, item])).values()], [items, remoteResults]);
   const results = useMemo(
-    () => searchCatalog(items, query, mediaType),
-    [items, query, mediaType],
+    () => searchCatalog(searchableItems, query, mediaType),
+    [searchableItems, query, mediaType],
   );
   const suggestions = useMemo(
     () =>

@@ -13,3 +13,9 @@ Les sept MP3 ont été copiés sans conversion depuis les fichiers indiqués par
 | 19. Select (Xbox One).mp3 | ui_tile_select.mp3 | Validation d’une tuile | 6cff1321664dcd850a5275840c7f39083e5e5fef78b644a9c10229f3be3f6712 |
 
 Les empreintes des copies et des originaux ont été comparées après copie. Aucun téléchargement, chemin Downloads ou accès au stockage utilisateur n’est nécessaire à l’exécution.
+
+L’utilisateur a volontairement remplacé `ui_move.mp3` par son extrait de 22 ms (3 133 octets). Ce fichier est conservé sans traitement audio ; son empreinte actuelle est vérifiée dans la validation. Les fichiers de slide modifiés séparément sont également conservés ; les empreintes historiques ci-dessus ne décrivent plus ces trois copies actuelles.
+
+Cet extrait MP3 ne contient que deux trames décodées par ffprobe. L’[extracteur MP3 AOSP](https://android.googlesource.com/platform/frameworks/av/+/master/media/module/extractors/mp3/MP3Extractor.cpp) cherche une trame suivie de trois successeurs valides dans `Resync` ; ce format très court risque donc d’être rejeté au chargement natif. SoundPool charge désormais `ui_move_pcm.wav`, copie PCM 16 bits stéréo 44,1 kHz du même extrait. Aucun gain, fondu, silence ajouté ni changement de découpe. Les échantillons WAV ont été comparés octet par octet au décodage PCM du MP3 utilisateur. Son MP3 demeure la source éditable ; après une nouvelle modification, régénérer la copie avec `ffmpeg -i ui_move.mp3 -map_metadata -1 -c:a pcm_s16le ui_move_pcm.wav` depuis le répertoire raw.
+
+Le déclenchement natif du déplacement écoute désormais le changement global de focus associé à une intention D-pad, plutôt que de comparer deux lectures immédiates dans `dispatchKeyEvent`. Aucun son n’est demandé au démarrage, aux limites sans déplacement ou lors d’une restauration sans intention D-pad. Les changements de catégorie gardent leur son de page dédié.

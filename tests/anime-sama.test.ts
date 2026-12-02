@@ -1,0 +1,115 @@
+import {
+  AnimeSamaPlugin,
+  parseCatalog,
+  parsePlayers,
+} from '@skyplay/anime-sama-plugin';
+import {RemoteProviderManager} from '@skyplay/plugin-manager';
+import {readFileSync} from 'fs';
+import {RemoteCatalogPageSchema} from '@skyplay/plugin-sdk';
+
+const card = (id: string, type: string) =>
+  `<div class="as-carte as-carte-oeuvre" data-url="/catalogue/${id}/" data-nom="Test &amp; title" data-img="https://example.com/image.jpg"><span class="as-badge as-badge-${type}">${type}</span></div>`;
+test('catalogue excludes scans and webtoons, deduplicates titles and keeps server pagination', () => {
+  const result = parseCatalog(
+    JSON.stringify({
+      liste:
+        card('anime', 'anime') +
+        card('anime', 'anime') +
+        card('movie', 'film') +
+        card('scan', 'scan'),
+      total: 96,
+    }),
+    1,
+  );
+  expect(result.items.map((item) => item.id)).toEqual(['anime', 'movie']);
+  expect(result.items[0]?.title).toBe('Test & title');
+  expect(result.items[1]?.type).toBe('movie');
+  expect(result.nextCursor).toBe('2');
+  expect(result.items[0]?.year).toBeUndefined();
+});
+test('episode parser supports current declarative references and refuses executable expressions', () => {
+  expect(parsePlayers('var eps1 = ["lien:123", "lien:456"];')).toEqual([
+    ['lien:123', 'lien:456'],
+  ]);
+  expect(() => parsePlayers('var eps1 = [runCode()];')).toThrow('computed');
+  expect(() => parsePlayers('<html>Verification</html>')).toThrow(
+    'unavailable',
+  );
+});
+test('provider lists seasons and paginates large episode lists without running scripts', async () => {
+  const plugin = new AnimeSamaPlugin();
+  const signal = new AbortController().signal;
+  const entries = Array.from({length: 120}, (_, i) => `"lien:${i}"`).join(',');
+  await plugin.initialize({
+    instanceId: plugin.manifest.id,
+    locale: 'fr',
+    signal,
+    http: {
+      getText: async (url) =>
+        url.includes('saison1')
+          ? `var eps1 = [${entries}];`
+          : '<h1>Title</h1><script>panneauAnime("Saison 1", "saison1/vostfr");</script>',
+    },
+  });
+  const first = await plugin.getEpisodes({signal, locale: 'fr'}, 'title');
+  expect(first.items).toHaveLength(100);
+  expect(first.nextCursor).toBe('0:100');
+  const second = await plugin.getEpisodes(
+    {signal, locale: 'fr'},
+    'title',
+    first.nextCursor!,
+  );
+  expect(second.items[0]?.number).toBe(101);
+  expect(second.nextCursor).toBeNull();
+  await expect(
+    plugin.resolveSources({signal, locale: 'fr'}, 'title', '1:1'),
+  ).rejects.toThrow('supported resolver');
+  await expect(
+    plugin.getDetails({signal, locale: 'fr'}, '../bad'),
+  ).rejects.toThrow('Invalid');
+  await plugin.dispose();
+  await expect(plugin.getCatalogPage({signal, locale: 'fr'})).rejects.toThrow(
+    'disabled',
+  );
+});
+test('provider is usable through the real SDK manager and invalid upstream responses fail', async () => {
+  const transport = jest.fn(
+    async () =>
+      ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({liste: card('anime', 'anime'), total: 1}),
+      } as Response),
+  );
+  const manager = new RemoteProviderManager(1000, transport);
+  const plugin = new AnimeSamaPlugin();
+  manager.register(plugin);
+  await manager.setEnabled(plugin.manifest.id, true);
+  const result = await manager.catalog(
+    plugin.manifest.id,
+    new AbortController().signal,
+  );
+  expect(RemoteCatalogPageSchema.parse(result).items[0]?.id).toBe('anime');
+  expect(transport.mock.calls).toHaveLength(1);
+  await manager.dispose();
+});
+// Optional local smoke check against files fetched from the real site. CI remains offline.
+if (process.env.SKYPLAY_ANIME_SMOKE === '1') {
+  test('observed live catalogue and season conform to the parser', () => {
+    const catalogue = parseCatalog(
+      readFileSync('artifacts/anime-sama/catalogue.json', 'utf8'),
+      1,
+    );
+    expect(catalogue.items.length).toBeGreaterThan(0);
+    const players = parsePlayers(
+      readFileSync('artifacts/anime-sama/season.txt', 'utf8'),
+    );
+    expect(players[0]).toHaveLength(28);
+    const search = parseCatalog(
+      readFileSync('artifacts/anime-sama/search.json', 'utf8'),
+      1,
+    );
+    expect(search.items.some((item) => /naruto/i.test(item.title))).toBe(true);
+  });
+}

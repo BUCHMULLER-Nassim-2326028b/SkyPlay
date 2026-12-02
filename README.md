@@ -2,7 +2,7 @@
 
 **One place. All your entertainment.** Une application Android TV / Google TV indépendante, locale et extensible, inspirée du langage visuel Metro.
 
-Cette livraison implémente la **première tranche verticale** du master prompt, pas le MVP multimédia complet. Le dashboard est rendu en composants React Native et alimenté par un véritable plugin hors ligne. Les œuvres, programmes et sources sont fictifs et identifiés comme tels.
+Cette livraison implémente la **première tranche verticale** du master prompt, pas le MVP multimédia complet. Le dashboard est rendu en composants React Native et alimenté par un véritable plugin hors ligne. Le contenu fictif est limité à SkyPlay Studio ; les extensions vidéo installées apparaissent aussi dans Services vidéo.
 
 ## Fonctionnalités présentes
 
@@ -19,7 +19,7 @@ Cette livraison implémente la **première tranche verticale** du master prompt,
 - Fiches à plein écran avec voile sombre, pile d’actions à gauche, liste d’épisodes pour les séries et sélecteur de sources fictives ouvert à la demande lorsqu’il existe plusieurs sources. Voir [ADR 0019](docs/adr/0019-netflix-details-slide-transitions.md).
 - Fiches autonomes sans barre du dashboard ; panneau Navigation global via bouton ou touche Menu, avec restauration exacte du focus. Le voile de sélection automatique Android est désactivé ; le cadre Metro reste visible.
 - Direct et programme TV de démonstration. Explorer conserve un aperçu « Reprendre » sans progression réelle ; l’accueil affiche « À découvrir ».
-- Gestionnaire d’extensions : Mes services / À ajouter, informations, permissions, ajout de services intégrés, activation, désactivation et nouvelle tentative après erreur. Aucun téléchargement distant.
+- Gestionnaire unifié : Mes services / À ajouter expose les services compilés et les extensions natives installées. Les extensions vidéo installées sont également listées dans Services vidéo et peuvent être activées ou désactivées depuis leur fiche.
 - SDK TypeScript indépendant de React Native, validation Zod, annulation, délais et isolation des erreurs.
 
 ## Démarrage sur Windows
@@ -94,7 +94,7 @@ Les écrans reçoivent les résultats du gestionnaire. Seul le point de composit
 
 ## Limites de cette tranche
 
-Les favoris, paramètres et activations sont conservés **en mémoire pendant la session**. SQLite, migrations, reprise réelle, lecteur vidéo, IPTV/M3U/XMLTV, serveurs distants, dépôts et installation d’extensions ne sont pas encore implémentés. Le guide affiche des horaires fictifs fixes, sans grille EPG proportionnelle. Le SDK 0.1 est expérimental, limité aux plugins compilés et à une instance par plugin. L’interface est en français ; l’anglais reste à ajouter.
+Les favoris, paramètres et activations sont conservés **en mémoire pendant la session**. SQLite, migrations, reprise réelle, lecteur vidéo, IPTV/M3U/XMLTV et serveurs distants ne sont pas encore implémentés. Les extensions natives installées sont distinctes des plugins compilés du SDK 0.1, lequel reste expérimental et limité à une instance par plugin. Seul SkyPlay Studio fournit du contenu fictif. Le guide affiche des horaires fictifs fixes, sans grille EPG proportionnelle. L’interface est en français ; l’anglais reste à ajouter.
 
 Les sources du template iOS sont conservées sans développement ni validation tvOS. Le rendu, la télécommande, les animations, TalkBack et les performances doivent encore être vérifiés sur appareil. La configuration release héritée du template utilise la clé de développement : prévoir une signature dédiée avant toute distribution.
 

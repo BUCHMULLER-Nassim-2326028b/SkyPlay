@@ -69,7 +69,16 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
       next?.let { bar ->
         // Coming Up from a tile must use the actual native group, even if JS
         // has not yet mirrored the last horizontal tile crossing.
-        bar.camera()?.currentGroup()?.takeIf { bar.groups.contains(it) }?.let { bar.activeGroup = it }
+        var source = previous
+        while (source != null) {
+          val id = source.getTag(R.id.view_tag_native_id) as? String
+          if (id?.startsWith("skyplay-rail-group-") == true) {
+            id.removePrefix("skyplay-rail-group-").takeIf { bar.groups.contains(it) }
+              ?.let { bar.activeGroup = it }
+            break
+          }
+          source = source.parent as? View
+        }
         bar.paintLabels(true)
       }
     }

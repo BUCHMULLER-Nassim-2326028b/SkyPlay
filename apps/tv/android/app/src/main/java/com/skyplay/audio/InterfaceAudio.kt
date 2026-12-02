@@ -29,7 +29,9 @@ object InterfaceAudio {
       player.setOnLoadCompleteListener { source, sample, status ->
         synchronized(this) { if (pool === source && status == 0) ready.add(sample) }
       }
-      mapOf("welcome" to R.raw.ui_welcome, "move" to R.raw.ui_move, "tile-select" to R.raw.ui_tile_select,
+      // The deliberately tiny edited move MP3 has too few frames for Android's
+      // MP3 extractor. Its PCM copy preserves the exact decoded samples.
+      mapOf("welcome" to R.raw.ui_welcome, "move" to R.raw.ui_move_pcm, "tile-select" to R.raw.ui_tile_select,
         // The supplied clip names follow the sliding content, opposite to navigation.
         "page-left" to R.raw.ui_page_right, "page-right" to R.raw.ui_page_left,
         "select" to R.raw.ui_select, "back" to R.raw.ui_back).forEach { (name, resource) ->

@@ -1,0 +1,9 @@
+{
+  "id": "org.skyplay.demo-video",
+  "apiVersion": 1,
+  "name": "SkyPlay · exemple vidéo",
+  "version": "0.1.0",
+  "license": "MIT",
+  "domains": ["storage.googleapis.com"],
+  "dependencies": []
+}

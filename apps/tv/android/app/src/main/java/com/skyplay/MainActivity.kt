@@ -2,6 +2,7 @@ package com.skyplay
 
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
@@ -15,8 +16,12 @@ import com.skyplay.navigation.SkyPlayCategoryBarView
 import com.skyplay.navigation.SkyPlaySearchInputView
 import com.skyplay.audio.InterfaceAudio
 import com.skyplay.audio.DefaultSoundGuard
+import java.lang.ref.WeakReference
 
 class MainActivity : ReactActivity() {
+  private var navigationDirection = 0
+  private var navigationOrigin = WeakReference<View>(null)
+  private var navigationStartedAt = 0L
   private val focusHighlightGuard = ViewTreeObserver.OnGlobalFocusChangeListener { previous, focused ->
     DefaultSoundGuard.silencePath(focused)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -24,6 +29,21 @@ class MainActivity : ReactActivity() {
     }
     SkyPlayFocusView.onNativeFocusChanged(previous, focused)
     SkyPlayCategoryBarView.onNativeFocusChanged(previous, focused)
+    // Focus can settle after dispatchKeyEvent returns (Fabric/native rail).
+    // Read the actual focus event rather than polling currentFocus twice.
+    val direction = navigationDirection
+    if (direction != 0 && focused != null && previous === navigationOrigin.get() && focused !== previous) {
+      navigationDirection = 0
+      if (SystemClock.uptimeMillis() - navigationStartedAt < 500L) {
+        val horizontal = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
+        val previousGroup = railGroup(previous)
+        val nextGroup = railGroup(focused)
+        val cue = if (horizontal && previousGroup != null && nextGroup != null && previousGroup != nextGroup) {
+          if (direction == View.FOCUS_RIGHT) "page-right" else "page-left"
+        } else "move"
+        InterfaceAudio.play(cue)
+      }
+    }
   }
   private val defaultSoundLayoutGuard = ViewTreeObserver.OnGlobalLayoutListener {
     DefaultSoundGuard.silenceTree(window.decorView)
@@ -52,7 +72,7 @@ class MainActivity : ReactActivity() {
     DefaultSoundGuard.silenceTree(window.decorView)
     InterfaceAudio.resume()
   }
-  override fun onPause() { InterfaceAudio.pause(); super.onPause() }
+  override fun onPause() { navigationDirection = 0; InterfaceAudio.pause(); super.onPause() }
 
   private fun railGroup(view: View?): String? {
     var candidate = view
@@ -65,6 +85,7 @@ class MainActivity : ReactActivity() {
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (event.action == KeyEvent.ACTION_DOWN) navigationDirection = 0
     DefaultSoundGuard.silencePath(currentFocus ?: window.decorView)
     if (event.keyCode == KeyEvent.KEYCODE_MENU) {
       if (event.action == KeyEvent.ACTION_UP) {
@@ -82,10 +103,13 @@ class MainActivity : ReactActivity() {
       KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
       else -> 0
     }
-    val horizontal = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
     val directional = direction != 0 && event.action == KeyEvent.ACTION_DOWN
     val previousFocus = if (directional) currentFocus else null
-    val previousGroup = if (directional && horizontal) railGroup(previousFocus) else null
+    if (directional && previousFocus != null) {
+      navigationOrigin = WeakReference(previousFocus)
+      navigationDirection = direction
+      navigationStartedAt = SystemClock.uptimeMillis()
+    }
     val handled = super.dispatchKeyEvent(event)
     if (!handled && directional) {
       // ViewRoot's unhandled-arrow fallback plays a system effect independently
@@ -95,13 +119,9 @@ class MainActivity : ReactActivity() {
           ?.requestFocus(direction)
       }
     }
-    val nextFocus = if (directional) currentFocus else null
-    val nextGroup = if (directional && horizontal) railGroup(nextFocus) else null
-    if (previousGroup != null && nextGroup != null && previousGroup != nextGroup) {
-      InterfaceAudio.play(if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) "page-right" else "page-left")
-    } else if (previousFocus != null && nextFocus != null && previousFocus !== nextFocus) {
-      InterfaceAudio.play("move")
-    }
+    // Category changes retain focus on their native bar and play their own cue.
+    if (previousFocus is SkyPlayCategoryBarView && previousFocus === currentFocus &&
+        (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT)) navigationDirection = 0
     // Consume releases and blocked edges too: ViewRoot must not retry the arrow.
     return handled || direction != 0
   }

@@ -9,6 +9,7 @@ import {
 import type {ScrollViewProps} from 'react-native';
 import {useMotion} from './Motion';
 import {theme} from './theme';
+import {Fade} from './Fade';
 
 const NativeRail = requireNativeComponent<
   ScrollViewProps & {motionEnabled: boolean}
@@ -83,23 +84,13 @@ export function HubPanorama<T extends string>({
         </View>
       </NativeRail>
       {(['left', 'right'] as const).map((side) => (
-        <View
+        <Fade
           key={side}
-          pointerEvents="none"
-          style={[styles.fade, {[side]: 0}, side === 'right' && styles.reverse]}
-        >
-          {Array.from({length: 8}, (_, step) => (
-            <View
-              key={step}
-              style={{
-                width: 8,
-                height: '100%',
-                backgroundColor: theme.colors.background,
-                opacity: (8 - step) / 8,
-              }}
-            />
-          ))}
-        </View>
+          color={theme.colors.background}
+          alphaStops={[1, 0]}
+          reverse={side === 'right'}
+          style={[styles.fade, {[side]: 0}]}
+        />
       ))}
     </View>
   );
@@ -113,7 +104,5 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 64,
-    flexDirection: 'row',
   },
-  reverse: {flexDirection: 'row-reverse'},
 });
