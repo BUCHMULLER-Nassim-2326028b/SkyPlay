@@ -39,17 +39,21 @@ export function Button({
   onPress,
   primary = false,
   style,
+  rememberFocus = true,
 }: {
   id: string;
   title: string;
   onPress: () => void;
   primary?: boolean;
   style?: StyleProp<ViewStyle>;
+  rememberFocus?: boolean;
 }) {
   return (
     <MetroTile
       id={id}
       variant="control"
+      rememberFocus={rememberFocus}
+      registerFocus
       label={title}
       onPress={onPress}
       style={[styles.button, primary && styles.primary, style]}
@@ -63,11 +67,19 @@ export function MediaCard({
   onPress,
   id,
   wide = false,
+  portrait = false,
+  onFocused,
+  style,
+  unavailable = false,
 }: {
   item: CatalogItem;
   onPress: () => void;
   id?: string;
   wide?: boolean;
+  portrait?: boolean;
+  onFocused?: () => void;
+  style?: StyleProp<ViewStyle>;
+  unavailable?: boolean;
 }) {
   return (
     <MetroTile
@@ -75,15 +87,31 @@ export function MediaCard({
       intent="content"
       label={`${item.title}, ${item.year}, ${
         item.type === 'movie' ? fr.movie : fr.series
-      }`}
+      }${unavailable ? `, ${fr.libraryUnavailable}` : ''}`}
       onPress={onPress}
-      style={[styles.mediaCard, wide && styles.wide]}
+      onFocused={onFocused}
+      style={[
+        styles.mediaCard,
+        wide && styles.wide,
+        portrait && styles.portrait,
+        style,
+      ]}
     >
       <View style={styles.cardArtwork}>
         <Artwork kind={item.artwork} />
+        {unavailable && (
+          <View style={styles.unavailable}>
+            <Copy style={styles.unavailableText} lines={2}>
+              {fr.libraryUnavailable}
+            </Copy>
+          </View>
+        )}
       </View>
-      <View style={styles.cardText}>
-        <Copy style={styles.cardTitle} lines={1}>
+      <View style={[styles.cardText, portrait && styles.posterText]}>
+        <Copy
+          style={[styles.cardTitle, portrait && styles.posterTitle]}
+          lines={portrait ? 2 : 1}
+        >
           {item.title}
         </Copy>
         <Copy lines={1} style={styles.cardMeta}>
@@ -165,7 +193,19 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
   },
   wide: { width: 263, height: 178 },
+  portrait: { width: 184, height: 342 },
+  posterText: { height: 66, paddingHorizontal: 12 },
+  posterTitle: { fontSize: 16, lineHeight: 20 },
   cardArtwork: { flex: 1, overflow: 'hidden' },
+  unavailable: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    right: 10,
+    padding: 8,
+    backgroundColor: theme.colors.overlay,
+  },
+  unavailableText: { fontSize: 12, color: theme.colors.muted },
   cardText: {
     height: 62,
     paddingHorizontal: 14,

@@ -3,12 +3,50 @@ export const fr = {
   hubs: {
     home: 'accueil',
     live: 'tv',
-    movies: 'films',
-    series: 'séries',
-    catalog: 'catalogue',
+    explore: 'explorer',
     library: 'bibliothèque',
   },
   search: 'Rechercher',
+  searchKeyboard: 'Saisir une recherche',
+  searchCharacters: 'abcdefghijklmnopqrstuvwxyz1234567890',
+  searchCharacter: (character: string) => `Saisir ${character}`,
+  searchSpace: 'Espace',
+  searchDelete: 'Effacer la dernière lettre',
+  searchDeleteSymbol: '⌫',
+  searchSuggestions: 'Suggestions',
+  searchDiscoverSuggestions: 'Idées de recherche',
+  searchNoSuggestions: 'Essayez un titre ou un genre.',
+  movies: 'films',
+  seriesPlural: 'séries',
+  exploreTitle: 'tous vos univers',
+  exploreFeatured: 'à votre rythme',
+  exploreResumeDemo: 'reprendre',
+  exploreCatalog: 'tout le catalogue',
+  recentAdditions: 'nouveaux ajouts',
+  recentAdditionsNotice:
+    'Titres découverts dans vos services pendant cette session',
+  videoServices: 'mes services',
+  genres: 'Genres',
+  catalogFeatured: 'à l’affiche',
+  newReleases: 'nouveautés',
+  searchStart: 'Recherchez un film ou une série',
+  searchHint: 'Saisissez un titre ou un genre pour voir les résultats.',
+  clearSearch: 'Effacer la recherche',
+  addService: 'Ajouter un service',
+  manageServices: 'Gérer les services',
+  availableServices: 'À ajouter',
+  installedServices: 'Mes services',
+  serviceAdded: 'Service ajouté',
+  addBuiltIn: 'Ajouter ce service',
+  builtInOnly:
+    'Services de démonstration intégrés · Aucun téléchargement distant',
+  noAvailableServices: 'Tous les services disponibles sont déjà ajoutés.',
+  catalogRecentEmpty: 'Les titres de vos services apparaîtront ici.',
+  exploreServices: 'vos services',
+  exploreGenres: 'Catégories',
+  exploreAllGenres: 'Toutes les catégories',
+  exploreResultCount: (count: number) =>
+    `${count} résultat${count === 1 ? '' : 's'}`,
   settings: 'Paramètres',
   navigation: 'Navigation',
   menu: 'menu',
@@ -19,7 +57,7 @@ export const fr = {
   homeSubtitle: 'Un seul endroit. Tous vos divertissements.',
   discover: 'À découvrir',
   resume: 'À VOUS DE JOUER',
-  explore: 'Explorer le catalogue',
+  explore: 'Explorer les contenus',
   live: 'TV en direct',
   liveLabel: 'EN DIRECT [DÉMO]',
   guide: 'programme tv',
@@ -29,9 +67,9 @@ export const fr = {
   offline: 'Local · Sans compte',
   prototype: 'APERÇU TECHNIQUE 01',
   mockNotice: 'Catalogue et programmes fictifs · Aucune diffusion réelle',
-  emptyTitle: 'tout commence par une source.',
+  emptyTitle: 'à vous de jouer !',
   emptySubtitle:
-    'Activez SkyPlay Studio dans les extensions pour explorer le catalogue de démonstration.',
+    'Ajoutez des services pour commencer à explorer votre catalogue.',
   loading: 'Chargement…',
   error: 'Une source est momentanément indisponible.',
   retry: 'Réessayer',
@@ -47,6 +85,17 @@ export const fr = {
   favorite: 'Ajouter aux favoris',
   unfavorite: 'Retirer des favoris',
   libraryTitle: 'votre bibliothèque',
+  libraryAll: 'tout',
+  librarySession: 'Favoris conservés pendant cette session',
+  libraryEmptyTitle: 'gardez vos prochaines envies ici',
+  libraryDiscoverHint: 'Trouvez un film ou une série à ajouter à vos favoris.',
+  libraryNoMovies: 'aucun film dans vos favoris',
+  libraryNoSeries: 'aucune série dans vos favoris',
+  libraryFilterEmpty:
+    'Vos autres favoris sont toujours dans votre bibliothèque.',
+  libraryShowAll: 'Voir tous mes favoris',
+  libraryUnavailable: 'Service indisponible',
+  libraryFilterCount: (label: string, count: number) => `${label} · ${count}`,
   libraryEmpty:
     'Vos favoris vous attendent ici. Ajoutez un film ou une série depuis sa fiche.',
   extensionsTitle: 'plus de possibilités',
@@ -71,31 +120,6 @@ export const fr = {
   all: 'tout',
   clearFilters: 'Afficher tout',
   filmsTitle: 'une autre histoire',
-  categoryMoviesTitle: 'votre soirée cinéma',
-  categorySeriesTitle: 'la suite vous attend',
-  categoryServices: 'vos services',
-  categoryFullCatalog: 'catalogue entier',
-  categoryResumeDemo: 'reprendre · démo',
-  categoryDiscovery: 'à découvrir',
-  categoryAnotherWorld: 'pour changer d’air',
-  categoryAnotherStory: 'une autre histoire',
-  categoryDemoNotice: 'Reprise et suggestions de démonstration',
-  categoryRecommendationsEmpty:
-    'Les autres titres de vos services apparaîtront ici.',
-  categoryCount: (count: number, category: 'movies' | 'series') =>
-    `${count} ${
-      category === 'movies'
-        ? count === 1
-          ? 'film'
-          : 'films'
-        : count === 1
-        ? 'série'
-        : 'séries'
-    }`,
-  categoryServiceCount: (count: number) =>
-    `${count} service${count === 1 ? '' : 's'} disponible${
-      count === 1 ? '' : 's'
-    }`,
   seriesTitle: 'encore un épisode',
   catalogTitle: 'tous vos univers',
   liveTitle: 'en ce moment',
@@ -103,9 +127,6 @@ export const fr = {
   next: 'Ensuite',
   settingsTitle: 'paramètres',
   reducedMotion: 'Animations réduites',
-  fullMotion: 'Animations complètes',
-  motionDescription:
-    'Tilt, transitions 3D et Live Tiles. La préférence système de réduction des animations est respectée.',
   focusDebug: 'Diagnostic du focus',
   on: 'Activé',
   off: 'Désactivé',

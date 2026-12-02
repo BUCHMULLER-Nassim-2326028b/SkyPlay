@@ -1,6 +1,6 @@
 # ADR 0011 — Hubs Films et Séries et catalogues dédiés
 
-Statut : accepté, 2 décembre 2026.
+Statut : remplacé par [ADR 0012](0012-four-hubs-discovery-catalog.md), 2 décembre 2026. Cette décision décrit la composition précédente.
 
 ## Problème
 

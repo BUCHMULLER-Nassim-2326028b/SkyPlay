@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogSnapshot, PluginManager } from '@skyplay/plugin-manager';
 
 const empty: CatalogSnapshot = { items: [], channels: [], failed: [] };
@@ -7,6 +7,8 @@ export function useCatalog(manager: PluginManager) {
   const [snapshot, setSnapshot] = useState(empty);
   const [loading, setLoading] = useState(true);
   const serial = useRef(0);
+  const firstSeen = useRef(new Map<string, number>());
+  const additionSequence = useRef(0);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => manager.subscribe(refresh), [manager, refresh]);
   useEffect(() => {
@@ -29,6 +31,10 @@ export function useCatalog(manager: PluginManager) {
       .catalog()
       .then(next => {
         if (active && request === serial.current) {
+          next.items.forEach(item => {
+            if (!firstSeen.current.has(item.key))
+              firstSeen.current.set(item.key, ++additionSequence.current);
+          });
           setSnapshot(next);
           setLoading(false);
         }
@@ -43,5 +49,14 @@ export function useCatalog(manager: PluginManager) {
       active = false;
     };
   }, [manager, revision]);
-  return { snapshot, loading, refresh, plugins: manager.list() };
+  const recentItems = useMemo(
+    () =>
+      [...snapshot.items].sort(
+        (a, b) =>
+          (firstSeen.current.get(b.key) ?? 0) -
+          (firstSeen.current.get(a.key) ?? 0),
+      ),
+    [snapshot.items],
+  );
+  return { snapshot, recentItems, loading, refresh, plugins: manager.list() };
 }

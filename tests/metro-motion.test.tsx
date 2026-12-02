@@ -143,7 +143,7 @@ describe('Metro animation lifecycle', () => {
   });
   test('the native camera keeps the whole rail mounted and never animates JS page indices', async () => {
     const timing = jest.spyOn(Animated, 'timing');
-    const pages = ['home', 'live', 'movies', 'series', 'catalog'] as const;
+    const pages = ['home', 'live', 'explore', 'library'] as const;
     const renderPage = (page: string) => page;
     await act(async () => {
       tree = Renderer.create(
@@ -155,7 +155,7 @@ describe('Metro animation lifecycle', () => {
     )[0]!;
     await act(async () => {
       tree?.update(
-        <HubPanorama pages={pages} active="series" renderPage={renderPage} />,
+        <HubPanorama pages={pages} active="library" renderPage={renderPage} />,
       );
     });
     expect(

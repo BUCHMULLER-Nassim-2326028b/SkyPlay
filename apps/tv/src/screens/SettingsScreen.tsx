@@ -25,23 +25,19 @@ export function SettingsScreen({
         style={{ padding: 28, backgroundColor: theme.colors.surface, gap: 22 }}
       >
         <Copy style={{ fontSize: 24, fontWeight: '300' }}>
-          {fr.reducedMotion} · {reduced ? fr.on : fr.off}
-        </Copy>
-        <Copy style={{ color: theme.colors.muted }}>
-          {fr.motionDescription}
+          {fr.reducedMotion}
         </Copy>
         <Button
           id="settings-motion"
-          title={reduced ? fr.fullMotion : fr.reducedMotion}
+          title={`${fr.reducedMotion} : ${reduced ? fr.on : fr.off}`}
           onPress={toggleMotion}
-          primary
         />
         <Copy style={{ fontSize: 24, fontWeight: '300' }}>
-          {fr.focusDebug} · {debug ? fr.on : fr.off}
+          {fr.focusDebug}
         </Copy>
         <Button
           id="settings-debug"
-          title={`${fr.focusDebug} : ${debug ? fr.off : fr.on}`}
+          title={`${fr.focusDebug} : ${debug ? fr.on : fr.off}`}
           onPress={toggleDebug}
         />
         <Button

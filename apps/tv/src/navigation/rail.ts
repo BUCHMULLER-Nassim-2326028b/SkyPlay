@@ -1,29 +1,27 @@
 import type { Hub } from '../configuration/strings';
 
-export const HUBS: readonly Hub[] = [
-  'home',
-  'live',
-  'movies',
-  'series',
-  'catalog',
-  'library',
-];
+export const HUBS: readonly Hub[] = ['home', 'live', 'explore', 'library'];
 export type FocusZone = 'bar' | 'content' | 'tool';
 export type HorizontalDirection = 'left' | 'right';
+export type MediaFilter = 'all' | 'movies' | 'series';
 export type HubPosition = {
   focusId?: string;
   genre: string;
   query: string;
   scrollOffset: number;
+  mediaType?: MediaFilter;
+  exploreRevision?: number;
 };
 export type NavigationTarget =
   | 'hub'
   | 'detail'
   | 'extensions'
   | 'guide'
-  | 'settings'
+  | 'catalog'
+  | 'browse'
   | 'collection'
-  | 'search';
+  | 'genres'
+  | 'settings';
 
 /** Animation follows route semantics, never the appearance of a shortcut. */
 export function navigationEffect(target: NavigationTarget): 'rotate' | 'slide' {

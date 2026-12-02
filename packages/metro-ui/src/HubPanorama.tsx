@@ -24,11 +24,13 @@ export function HubPanorama<T extends string>({
   active,
   renderPage,
   cameraRef,
+  pageHeight = 490,
 }: {
   pages: readonly T[];
   active: T;
   renderPage: (page: T, active: boolean) => React.ReactNode;
   cameraRef?: React.RefObject<RailCameraHandle | null>;
+  pageHeight?: number;
 }) {
   const nativeRef = useRef<React.ElementRef<typeof NativeRail>>(null);
   const motion = useMotion();
@@ -61,7 +63,7 @@ export function HubPanorama<T extends string>({
           style={{
             width:
               INSET * 2 + pages.length * RAIL_WIDTH + (pages.length - 1) * 32,
-            height: 490,
+            height: pageHeight,
           }}
         >
           {pages.map((page, index) => (
@@ -70,7 +72,10 @@ export function HubPanorama<T extends string>({
               testID={'rail-page-' + page}
               nativeID={'skyplay-rail-group-' + page}
               collapsable={false}
-              style={[styles.page, {left: INSET + index * RAIL_STRIDE}]}
+              style={[
+                styles.page,
+                {left: INSET + index * RAIL_STRIDE, height: pageHeight},
+              ]}
             >
               {renderPage(page, page === active)}
             </View>

@@ -9,7 +9,7 @@ export const homePlacements = {
   movies: { column: 0, row: 2 },
   series: { column: 1, row: 2 },
   guide: { column: 2, row: 2 },
-  catalog: { column: 3, row: 2 },
+  explore: { column: 3, row: 2 },
   search: { column: 4, row: 2 },
   highlight0: { column: 5, row: 0, columnSpan: 2 },
   highlight1: { column: 5, row: 1, columnSpan: 2 },

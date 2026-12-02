@@ -5,7 +5,6 @@ import {
   DeviceEventEmitter,
   StatusBar,
   StyleSheet,
-  TextInput,
   View,
   findNodeHandle,
   useTVEventHandler,
@@ -31,13 +30,23 @@ import type {
 import type { CatalogItem } from '@skyplay/plugin-sdk';
 import { PluginManager } from '@skyplay/plugin-manager';
 import { MockPlugin } from '@skyplay/mock-plugin';
-import { Button, Copy, common } from '../components/Primitives';
+import { Copy, common } from '../components/Primitives';
 import { fr } from '../configuration/strings';
+import { ScreenHeader } from '../components/ScreenHeader';
 import type { Hub } from '../configuration/strings';
 import { HomeScreen } from '../screens/HomeScreen';
-import { CatalogScreen } from '../screens/CatalogScreen';
-import { CategoryHubScreen } from '../screens/CategoryHubScreen';
-import type { MediaCategory } from '../screens/categoryHub';
+import { LibraryScreen } from '../screens/LibraryScreen';
+import { createLibraryState, libraryEntry } from '../screens/libraryModel';
+import { CatalogResultsScreen } from '../screens/CatalogResultsScreen';
+import { GenresScreen } from '../screens/GenresScreen';
+import { genreCollections } from '../screens/collectionModel';
+import { CollectionScreen } from '../screens/CollectionScreen';
+import { collectionItems } from '../screens/collectionModel';
+import type { CollectionType } from '../screens/collectionModel';
+import { DiscoveryScreen } from '../screens/DiscoveryScreen';
+import { CatalogHubScreen } from '../screens/CatalogHubScreen';
+import type { CatalogCategory } from '../screens/CatalogHubScreen';
+import { builtInServices } from './builtInServices';
 import { DetailsScreen } from '../screens/DetailsScreen';
 import { ExtensionsScreen } from '../screens/ExtensionsScreen';
 import { LiveScreen } from '../screens/LiveScreen';
@@ -60,18 +69,22 @@ type Point = { x: number; y: number };
 type Route = (
   | { kind: 'hub'; hub: Hub }
   | { kind: 'detail'; item: CatalogItem }
-  | { kind: 'collection'; category: MediaCategory }
-  | { kind: 'extensions' | 'guide' | 'settings' | 'search' }
+  | { kind: 'genres'; mediaType: CollectionType }
+  | { kind: 'collection'; mediaType: CollectionType; genre?: string }
+  | { kind: 'extensions'; tab?: 'installed' | 'available'; serviceId?: string }
+  | { kind: 'guide' | 'settings' | 'catalog' | 'browse' }
 ) & { origin?: Point };
 const hubs = HUBS;
 const ToolsSurface = nativeToolNavigation ? NativeTools! : View;
 const keyOfRoute = (route: Route) =>
   route.kind === 'hub'
     ? route.hub
-    : route.kind === 'collection'
-    ? `collection-${route.category}`
     : route.kind === 'detail'
     ? 'detail-' + route.item.key
+    : route.kind === 'genres'
+    ? `genres-${route.mediaType}`
+    : route.kind === 'collection'
+    ? `collection-${route.mediaType}-${encodeURIComponent(route.genre ?? '')}`
     : route.kind;
 
 function Clock() {
@@ -106,7 +119,7 @@ export default function SkyPlayApp() {
     instance.register(new MockPlugin());
     return instance;
   });
-  const { snapshot, loading, plugins } = useCatalog(manager);
+  const { snapshot, recentItems, loading, plugins } = useCatalog(manager);
   const [routes, setRoutes] = useState<Route[]>([{ kind: 'hub', hub: 'home' }]);
   const [direction, setDirection] = useState(1);
   const [origin, setOrigin] = useState<Point>({ x: 576, y: 240 });
@@ -120,17 +133,24 @@ export default function SkyPlayApp() {
     height: 490,
   });
   const [rail] = useState(() => new HubRail());
-  const collectionPositions = useRef<Record<MediaCategory, HubPosition>>({
-    movies: { genre: fr.all, query: '', scrollOffset: 0 },
-    series: { genre: fr.all, query: '', scrollOffset: 0 },
-  });
+  const [searchRevision, setSearchRevision] = useState(0);
+  const collectionPositions = useRef(new Map<string, HubPosition>());
+  const [browsePosition] = useState<HubPosition>(() => ({
+    genre: fr.all,
+    query: '',
+    scrollOffset: 0,
+  }));
   const navigator = useRef<FocusNavigator | null>(null);
   const interaction = useRef(0);
   const barRef = useRef<View>(null);
   const menuButtonRef = useRef<View>(null);
   const searchButtonRef = useRef<View>(null);
   const settingsButtonRef = useRef<View>(null);
-  const searchInputRef = useRef<TextInput>(null);
+  const catalogBarRef = useRef<View>(null);
+  const catalogBarFocused = useRef(false);
+  const catalogEntries = useRef<Partial<Record<CatalogCategory, string>>>({});
+  const [catalogCategory, setCatalogCategory] =
+    useState<CatalogCategory>('catalog-movies');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
   const menuReturn = useRef<{
@@ -166,6 +186,7 @@ export default function SkyPlayApp() {
     'panorama',
   );
   const [favorites, setFavorites] = useState<Record<string, CatalogItem>>({});
+  const [libraryState] = useState(createLibraryState);
   const [reduced, setReduced] = useState(false);
   const [debug, setDebug] = useState(false);
   const [focusedId, setFocusedId] = useState('hero');
@@ -186,7 +207,17 @@ export default function SkyPlayApp() {
     (next: Route) => {
       startupEntrance.close();
       setFocusLayer('content');
-      pendingFocus.current = { group: keyOfRoute(next), zone: 'content' };
+      pendingFocus.current = {
+        group: keyOfRoute(next),
+        zone: 'content',
+        id:
+          next.kind === 'catalog'
+            ? catalogEntries.current[catalogCategory] ??
+              (catalogCategory === 'catalog-services'
+                ? 'catalog-add-service'
+                : `${catalogCategory}-new`)
+            : undefined,
+      };
       contentDestination.current = null;
       setDownTarget(undefined);
       barRef.current?.requestTVFocus?.();
@@ -201,7 +232,7 @@ export default function SkyPlayApp() {
       }
       setRoutes(old => [...old, { ...next, origin: source }]);
     },
-    [setDownTarget, startupEntrance],
+    [setDownTarget, startupEntrance, catalogCategory],
   );
   const back = useCallback(() => {
     if (menuOpenRef.current) {
@@ -346,40 +377,56 @@ export default function SkyPlayApp() {
     // Keep focus on a stable native node while the old page releases its tiles.
     barRef.current?.requestTVFocus?.();
   };
-  const initialForHub = (page: Hub) =>
-    page === 'live'
-      ? snapshot.channels[0]?.key ?? 'empty-extensions'
-      : page === 'home'
-      ? snapshot.items.length
-        ? 'hero'
-        : 'empty-extensions'
-      : page === 'catalog'
-      ? 'catalog-extensions'
-      : page === 'library' && Object.keys(favorites).length === 0
-      ? 'library-browse'
-      : (page === 'library'
-          ? Object.values(favorites)[0]?.key
-          : snapshot.items.find(item =>
-              page === 'movies'
-                ? item.type === 'movie'
-                : item.type === 'series',
-            )?.key) ?? `${page}-services`;
+  const openSearch = () => {
+    startupEntrance.close();
+    setSearchRevision(value => value + 1);
+    if (route.kind !== 'browse') push({ kind: 'browse' });
+    setFocusLayer('content');
+    pendingFocus.current = {
+      group: 'browse',
+      zone: 'content',
+      id: 'explore-search',
+    };
+  };
+  const openCatalog = (category: CatalogCategory) => {
+    setCatalogCategory(category);
+    push({ kind: 'catalog' });
+    pendingFocus.current = {
+      group: 'catalog',
+      zone: 'content',
+      id: catalogEntries.current[category] ?? `${category}-new`,
+    };
+  };
+  const initialForHub = (page: Hub) => {
+    if (page === 'home')
+      return snapshot.items.length ? 'hero' : 'empty-extensions';
+    if (page === 'live') return snapshot.channels[0]?.key ?? 'empty-extensions';
+    if (page === 'explore') return snapshot.items[0]?.key ?? 'explore-services';
+    return libraryEntry(Object.values(favorites), libraryState);
+  };
   const initial =
     route.kind === 'detail'
       ? 'detail-primary'
       : route.kind === 'extensions'
-      ? `toggle-${plugins[0]?.instanceId}`
+      ? route.tab === 'available'
+        ? 'extensions-available'
+        : `toggle-${route.serviceId ?? plugins[0]?.instanceId}`
       : route.kind === 'settings'
       ? 'settings-motion'
-      : route.kind === 'search'
-      ? 'header-back'
-      : route.kind === 'collection'
-      ? snapshot.items.find(
-          item =>
-            item.type === (route.category === 'movies' ? 'movie' : 'series'),
-        )?.key ?? 'empty-extensions'
       : route.kind === 'guide'
       ? snapshot.channels[0]?.key ?? 'empty-extensions'
+      : route.kind === 'catalog'
+      ? catalogCategory === 'catalog-services'
+        ? 'catalog-add-service'
+        : `${catalogCategory}-new`
+      : route.kind === 'genres'
+      ? genreCollections(snapshot.items, route.mediaType)[0]?.genre ??
+        'empty-extensions'
+      : route.kind === 'collection'
+      ? collectionItems(snapshot.items, route.mediaType, route.genre)[0]?.key ??
+        'empty-extensions'
+      : route.kind === 'browse'
+      ? 'explore-search'
       : initialForHub(hub);
   // A removed provider must not leave the preferred focus on a non-existent tile.
   if (
@@ -391,6 +438,7 @@ export default function SkyPlayApp() {
     delete memory.current[routeKey];
   }
   const onFocused = (id: string) => {
+    catalogBarFocused.current = false;
     if (activeRouteKey.current !== routeKey) {
       return;
     }
@@ -491,11 +539,19 @@ export default function SkyPlayApp() {
   updateDestination.current = updateContentDestination;
   useEffect(() => {
     updateDestination.current();
-  }, [routeKey, loading]);
+  }, [routeKey, loading, searchRevision]);
   const onWorldFocus = (page: Hub, id: string) => {
     pendingFocus.current = null;
     setFocusLayer('content');
-    rail.focus(page, id, 'content', !id.startsWith('genre-'));
+    rail.focus(
+      page,
+      id,
+      'content',
+      !id.startsWith('genre-') &&
+        !id.startsWith('type-') &&
+        !id.startsWith('library-filter-') &&
+        id !== 'explore-search',
+    );
     if (debug) {
       setFocusedId(id);
     }
@@ -530,8 +586,8 @@ export default function SkyPlayApp() {
           ? 'tool'
           : 'content',
       id:
-        current.id === 'search-input' && route.kind === 'search'
-          ? 'search-input'
+        route.kind === 'catalog' && catalogBarFocused.current
+          ? 'catalog-bar'
           : current.zone === 'tool' && toolRef(current.id).current
           ? current.id
           : entry?.id ?? initial,
@@ -544,7 +600,7 @@ export default function SkyPlayApp() {
     const previous = menuReturn.current;
     menuReturn.current = null;
     if (previous?.key === routeKey) {
-      if (previous.zone === 'tool' || previous.id === 'search-input') {
+      if (previous.zone === 'tool' || previous.id === 'catalog-bar') {
         restoreTool.current = previous.id;
         setFocusLayer(previous.zone);
         pendingFocus.current = null;
@@ -560,14 +616,15 @@ export default function SkyPlayApp() {
     setMenuOpen(false);
   };
   closeMenuRef.current = closeMenu;
-  toggleMenuRef.current = () =>
+  toggleMenuRef.current = () => {
     menuOpenRef.current ? closeMenu() : openMenu();
+  };
   useEffect(() => {
     if (!menuOpen && restoreTool.current) {
       const id = restoreTool.current;
       restoreTool.current = null;
-      if (id === 'search-input') {
-        searchInputRef.current?.focus();
+      if (id === 'catalog-bar') {
+        catalogBarRef.current?.requestTVFocus?.();
       } else {
         toolRef(id).current?.requestTVFocus?.();
       }
@@ -589,12 +646,13 @@ export default function SkyPlayApp() {
       goHub(next);
     }
   };
-  const menuPush = (kind: 'search' | 'settings') => {
+  const menuPush = (kind: 'search' | 'settings' | 'extensions') => {
     menuReturn.current = null;
     restoreTool.current = null;
     menuOpenRef.current = false;
     setMenuOpen(false);
-    push({ kind });
+    if (kind === 'search') openSearch();
+    else push({ kind });
   };
   const activateFromTile = (_id: string, rect?: TileRect) => {
     const bounds = contentBounds.current;
@@ -639,7 +697,27 @@ export default function SkyPlayApp() {
       />
     );
   } else if (route.kind === 'extensions') {
-    content = <ExtensionsScreen manager={manager} plugins={plugins} />;
+    content = (
+      <ExtensionsScreen
+        manager={manager}
+        plugins={plugins}
+        initialTab={route.tab}
+        initialId={route.serviceId}
+        available={builtInServices.map(service => service.manifest)}
+        add={async id => {
+          const service = builtInServices.find(
+            value => value.manifest.id === id,
+          );
+          if (!service) throw new Error('Unknown built-in service');
+          if (!manager.list().some(value => value.manifest.id === id))
+            manager.register(service.create());
+          await manager.setEnabled(`${id}.default`, true);
+          memory.current.extensions = `toggle-${id}.default`;
+          if (activeRouteKey.current === 'extensions' && !menuOpenRef.current)
+            pendingFocus.current = null;
+        }}
+      />
+    );
   } else if (route.kind === 'settings') {
     content = (
       <SettingsScreen
@@ -654,34 +732,88 @@ export default function SkyPlayApp() {
     content = (
       <LiveScreen channels={snapshot.channels} guide extensions={extensions} />
     );
-  } else if (route.kind === 'collection') {
+  } else if (route.kind === 'catalog') {
     content = (
-      <CatalogScreen
+      <CatalogHubScreen
         items={snapshot.items}
-        mode={route.category}
-        position={collectionPositions.current[route.category]}
-        restoreFocus={() => {
-          pendingFocus.current = { group: routeKey, zone: 'content' };
-        }}
+        plugins={plugins}
+        recentItems={recentItems}
         open={open}
-        extensions={extensions}
+        search={openSearch}
+        genres={mediaType => push({ kind: 'genres', mediaType })}
+        collection={(mediaType, genre) =>
+          push({ kind: 'collection', mediaType, genre })
+        }
+        manage={(serviceId, add) =>
+          push({
+            kind: 'extensions',
+            serviceId,
+            tab: add ? 'available' : 'installed',
+          })
+        }
+        active={catalogCategory}
+        entries={catalogEntries}
+        select={setCatalogCategory}
+        memory={memory}
+        navigator={navigator}
+        barRef={catalogBarRef}
+        onBarFocus={() => {
+          catalogBarFocused.current = true;
+          pendingFocus.current = null;
+        }}
+        enabled={!menuOpen}
       />
     );
-  } else if (route.kind === 'search') {
+  } else if (route.kind === 'genres') {
+    let position = collectionPositions.current.get(routeKey);
+    if (!position) {
+      position = { genre: fr.all, query: '', scrollOffset: 0 };
+      collectionPositions.current.set(routeKey, position);
+    }
     content = (
-      <CatalogScreen
+      <GenresScreen
         items={snapshot.items}
-        mode="search"
-        inputRef={searchInputRef}
-        enabled={!menuOpen}
-        onSearchFocus={() => {
-          if (!menuOpenRef.current) {
-            pendingFocus.current = null;
-            rail.focus(hub, 'search-input', 'content', false);
-          }
-        }}
+        type={route.mediaType}
+        position={position}
+        choose={genre =>
+          push({ kind: 'collection', mediaType: route.mediaType, genre })
+        }
+        services={extensions}
+      />
+    );
+  } else if (route.kind === 'collection') {
+    let position = collectionPositions.current.get(routeKey);
+    if (!position) {
+      position = { genre: route.genre ?? fr.all, query: '', scrollOffset: 0 };
+      collectionPositions.current.set(routeKey, position);
+    }
+    content = (
+      <CollectionScreen
+        items={snapshot.items}
+        type={route.mediaType}
+        genre={route.genre}
+        position={position}
         open={open}
-        extensions={extensions}
+        services={extensions}
+      />
+    );
+  } else if (route.kind === 'browse') {
+    content = (
+      <CatalogResultsScreen
+        items={snapshot.items}
+        canInput={() =>
+          activeRouteKey.current === 'browse' && !menuOpenRef.current
+        }
+        position={browsePosition}
+        open={open}
+        enabled={!menuOpen}
+        restoreFocus={() => {
+          pendingFocus.current = {
+            group: 'browse',
+            zone: 'content',
+            id: 'explore-search',
+          };
+        }}
       />
     );
   } else {
@@ -740,10 +872,10 @@ export default function SkyPlayApp() {
           guide={() => push({ kind: 'guide' })}
           live={() => goHub('live')}
           pluginCount={plugins.filter(p => p.status === 'ready').length}
-          movies={() => goHub('movies')}
-          series={() => goHub('series')}
-          catalog={() => goHub('catalog')}
-          search={() => push({ kind: 'search' })}
+          movies={() => openCatalog('catalog-movies')}
+          series={() => openCatalog('catalog-series')}
+          explore={() => goHub('explore')}
+          search={() => openSearch()}
         />
       );
     } else if (page === 'live') {
@@ -752,30 +884,30 @@ export default function SkyPlayApp() {
           channels={snapshot.channels}
           guide={false}
           extensions={extensions}
+          onGuide={() => push({ kind: 'guide' })}
         />
       );
-    } else if (page === 'movies' || page === 'series') {
+    } else if (page === 'explore') {
       return (
-        <CategoryHubScreen
+        <DiscoveryScreen
           items={snapshot.items}
-          category={page}
+          recentItems={recentItems}
           open={open}
           services={extensions}
-          catalog={() => push({ kind: 'collection', category: page })}
+          catalog={() => push({ kind: 'catalog' })}
         />
       );
     } else {
       return (
-        <CatalogScreen
-          items={page === 'library' ? Object.values(favorites) : snapshot.items}
-          mode={page}
-          browse={() => goHub('catalog')}
-          restoreFocus={() => {
-            pendingFocus.current = { group: page, zone: 'content' };
+        <LibraryScreen
+          items={Object.values(favorites)}
+          activeItems={snapshot.items}
+          state={libraryState}
+          browse={() => goHub('explore')}
+          restoreFocus={id => {
+            pendingFocus.current = { group: 'library', zone: 'content', id };
           }}
-          position={rail.position(page)}
           open={open}
-          extensions={extensions}
         />
       );
     }
@@ -860,7 +992,7 @@ export default function SkyPlayApp() {
                         variant="text"
                         rememberFocus={false}
                         label={fr.search}
-                        onPress={() => push({ kind: 'search' })}
+                        onPress={() => openSearch()}
                         style={styles.tool}
                       >
                         <View style={styles.toolContent}>
@@ -900,7 +1032,7 @@ export default function SkyPlayApp() {
                       page =>
                         memory.current[page] ??
                         rail.position(page).focusId ??
-                        '',
+                        initialForHub(page),
                     )}
                     barRef={barRef}
                     preferred={initial === 'hub-bar'}
@@ -924,28 +1056,34 @@ export default function SkyPlayApp() {
                   />
                 </>
               ) : (
-                <View style={styles.screenHeader}>
-                  <Button
-                    id="header-back"
-                    title={fr.back}
-                    onPress={back}
-                    style={{ height: 40, minWidth: 100 }}
-                  />
-                  <MetroTile
-                    id="header-menu"
-                    focusRef={menuButtonRef}
-                    variant="text"
-                    rememberFocus={false}
-                    label={fr.navigation}
-                    onPress={openMenu}
-                    style={styles.tool}
-                  >
-                    <View style={styles.toolContent}>
-                      <MetroIcon name="menu" size={24} />
-                      <Copy style={styles.toolLabel}>{fr.menu}</Copy>
-                    </View>
-                  </MetroTile>
-                </View>
+                <ScreenHeader
+                  hasCategoryRail={route.kind === 'catalog'}
+                  title={
+                    route.kind === 'browse'
+                      ? fr.search
+                      : route.kind === 'detail'
+                      ? route.item.title
+                      : route.kind === 'catalog'
+                      ? fr.exploreCatalog
+                      : route.kind === 'genres'
+                      ? fr.genres
+                      : route.kind === 'collection'
+                      ? route.genre ?? fr.newReleases
+                      : route.kind === 'settings'
+                      ? fr.settings
+                      : route.kind === 'guide'
+                      ? fr.guide
+                      : fr.extensions
+                  }
+                  back={back}
+                  menu={openMenu}
+                  menuRef={menuButtonRef}
+                  search={
+                    route.kind === 'genres' || route.kind === 'collection'
+                      ? openSearch
+                      : undefined
+                  }
+                />
               )}
               <View
                 ref={contentRef}
@@ -987,6 +1125,7 @@ export default function SkyPlayApp() {
                 select={menuSelect}
                 search={() => menuPush('search')}
                 settings={() => menuPush('settings')}
+                services={() => menuPush('extensions')}
               />
             )}
             {debug && (
@@ -1016,31 +1155,32 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
   },
   shell: { flex: 1, paddingHorizontal: 48, paddingTop: 30, paddingBottom: 34 },
-  screenHeader: {
-    height: 46,
-    marginBottom: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   header: {
-    height: 46,
+    height: theme.layout.headerHeight,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  brandName: { fontSize: 30, fontWeight: '200', letterSpacing: -1 },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tool: { height: 44, minWidth: 44, justifyContent: 'center' },
+  brandName: { fontSize: 28, fontWeight: '200', letterSpacing: -1 },
+  tools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.layout.commandGap,
+  },
+  tool: {
+    height: theme.layout.commandHeight,
+    minWidth: 44,
+    justifyContent: 'center',
+  },
   toolContent: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
+    gap: theme.layout.commandIconGap,
+    paddingHorizontal: theme.layout.commandPadding,
   },
-  toolLabel: { fontSize: 18, fontWeight: '300', lineHeight: 26 },
+  toolLabel: { fontSize: 16, fontWeight: '300', lineHeight: 26 },
   clock: {
     alignItems: 'flex-end',
     minWidth: 112,
@@ -1051,11 +1191,11 @@ const styles = StyleSheet.create({
   },
   clockTime: {
     fontSize: 28,
-    fontWeight: '200',
-    lineHeight: 32,
+    fontWeight: '300',
+    lineHeight: 30,
     fontVariant: ['tabular-nums'],
   },
-  clockDate: { fontSize: 10, lineHeight: 14, color: theme.colors.dim },
+  clockDate: { fontSize: 14, lineHeight: 14, color: theme.colors.dim },
   navigation: {
     flexDirection: 'row',
     gap: 28,

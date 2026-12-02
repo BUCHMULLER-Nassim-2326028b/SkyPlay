@@ -1,5 +1,41 @@
 # Validation réellement exécutée
 
+## Espacement commun des en-têtes — 2 décembre 2026
+
+TypeScript, lint et les **9 suites / 61 tests** passent après unification des mesures d’en-tête et des marges de catégories sur celles de l’accueil. Les contrôles existants couvrent les destinations de focus, les retours et les deux rails ; aucun test reproduisant les seules valeurs de style n’est ajouté. Aucun changement natif, bundle, APK ni preview. Les alignements graphiques restent à confirmer sur TV.
+
+## Recherche TV, saisie hors champ et catalogue A–Z — 2 décembre 2026
+
+`npm run typecheck`, `npm run lint` et l’exécution complète de `npm test -- --silent` réussissent : **9 suites / 61 tests**. Les parcours vérifient les touches du clavier intégré, espace, suppression, suggestions réelles, absence de TextInput, requête non sélectionnable, événements physiques reçus depuis une tuile et suspension dès l’ouverture du panneau global, y compris avant le rendu suivant. Les événements invalides sont rejetés. Le retour après fiche conserve requête et sélection ; le retour du panneau retrouve la touche exacte.
+
+Le catalogue apparaît dès l’ouverture, trié de A à Z. Les tests vérifient l’ordre français complet des titres de démonstration, l’intersection type/requête, les filtres Tout / Films / Séries, leur conservation après fiche et l’effacement d’une requête qui retrouve les titres du type choisi. Le modèle ne modifie pas les données fournisseur.
+
+Aucune compilation, aucun bundle, aucune installation ni preview. Les tests JS simulent les événements physiques et ne valident pas leur émission par Android. Le nouveau conteneur Kotlin et son interception dans l’activité nécessitent un futur APK : capture Bluetooth/USB, accents composés, répétitions et préservation de D-pad/OK/Retour restent à vérifier sur Android 11. Le clavier intégré reste utilisable dans le repli sans cette vue native.
+
+## Menu Genres dédié et bibliothèque — 2 décembre 2026
+
+TypeScript, lint et l’exécution complète des tests réussissent : **9 suites / 60 tests**. Le parcours du catalogue vérifie désormais la composition à l’affiche conservée, le bouton Genres, le menu séparé avec Anime et Famille, puis le retour depuis une œuvre vers sa collection, son genre et le bouton initial. Aucun bouton « tous les films » ni panneau latéral n’est réintroduit ; la recherche reste unifiée.
+
+La bibliothèque vérifie son titre unique à vide et sa vraie tuile d’entrée, la sélection d’un filtre sans résultat, le retour aux favoris, la conservation du filtre et de l’œuvre après une fiche, la suppression du dernier favori et le retour à l’état vide. Le parcours de désactivation d’un service vérifie que le favori reste présent avec son statut indisponible et que sa fiche n’annonce pas de source active.
+
+Aucune compilation, aucun bundle ni aperçu. La géométrie des nouvelles affiches, le défilement des longues bibliothèques et la navigation physique du D-pad restent à contrôler sur TV. Les changements natifs antérieurs ne sont pas validés par les mocks Jest.
+
+## Collections de genres et recherche distincte — 2 décembre 2026
+
+`npm run typecheck`, `npm run lint` et `npm test -- --silent` réussissent : **9 suites / 59 tests**.
+
+La révision ADR 0013 sépare les collections illustrées, les nouveautés et la recherche unifiée. Les parcours vérifient l’absence des anciens boutons « tous les films » et du panneau de genres, l’accès direct aux genres, la restriction d’une collection au bon type, le retour depuis une fiche et vers la bonne tuile de genre, ainsi que la recherche vide, la recherche multi-type et l’effacement d’une requête sans exposer un second catalogue. La barre secondaire rejette les événements périmés et se restaure après le panneau global. L’ajout d’un service intégré est vérifié jusqu’à la présence de ses données validées dans la recherche. Le modèle de collections vérifie le tri par année, les genres issus des données et l’absence de mutation.
+
+Aucune compilation, aucun bundle, aucune installation ni preview ne sont exécutés, conformément à la consigne utilisateur. Le rendu de la grille, les défilements et les changements Kotlin de la barre secondaire restent à contrôler sur appareil dans un futur APK. Les tests JS utilisent les mocks React Native et ne mesurent pas la latence de la télécommande.
+
+## Explorer visuel, catalogue et listes complètes — 2 décembre 2026
+
+`npm run typecheck`, `npm run lint` et l'exécution complète de `npm test` passent : **9 suites / 58 tests**. Le nouveau parcours vérifie l'absence de recherche et de filtres dans Explorer, la page Catalogue avec ses tuiles Films/Séries et ses nouveaux ajouts, l'ouverture des listes complètes puis le retour aux tuiles Catalogue et Explorer. Les sources de démonstration alimentent les vues ; les nouveaux ajouts sont ordonnés par première observation pendant la session, sans date serveur inventée.
+
+Les parcours vérifient également les quatre catégories, le programme accessible depuis TV, les critères type/genre/requête croisés, leur conservation après fiche et navigation globale, les raccourcis Films/Séries, les genres anciennement masqués, les services depuis le panneau et la restitution exacte du champ de recherche après sa fermeture. La recherche complète est une route séparée ; les filtres ne remplacent pas la mémoire de l'œuvre principale. Les tests de politique rejettent les anciennes catégories natives et maintiennent les positions des quatre groupes.
+
+Aucune compilation, aucun bundle ni preview ne sont exécutés conformément à la consigne utilisateur. Le nouveau graphe d'import, la nouvelle politique native de rangée de filtres, l'IME et les découpes sur TV restent à vérifier après reconstruction. Contrôler particulièrement la grille d'Explorer, les quatre cartes des nouveaux ajouts du catalogue, les genres hors viewport, la restauration du défilement et l'absence de rejeu des raccourcis après une fiche. Voir [ADR 0012](adr/0012-four-hubs-discovery-catalog.md).
+
 ## Hubs Films et Séries — 2 décembre 2026
 
 TypeScript et lint passent. Les **58 tests des 9 suites** passent après adaptation des parcours de filtres à leur nouvel emplacement : huit suites passent dans l'exécution complète, puis les 19 tests de parcours applicatifs passent dans leur exécution ciblée après correction des tests. Les scénarios de focus modélisent l'arrivée du focus natif avant l'activation d'un filtre ; les mocks ne produisent pas automatiquement cet événement.

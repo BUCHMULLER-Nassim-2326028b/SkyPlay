@@ -11,6 +11,7 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnable
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.skyplay.focus.SkyPlayFocusView
 import com.skyplay.navigation.SkyPlayCategoryBarView
+import com.skyplay.navigation.SkyPlaySearchInputView
 
 class MainActivity : ReactActivity() {
   private val focusHighlightGuard = ViewTreeObserver.OnGlobalFocusChangeListener { previous, focused ->
@@ -41,6 +42,7 @@ class MainActivity : ReactActivity() {
       }
       return true
     }
+    if (SkyPlaySearchInputView.dispatch(event, window.decorView)) return true
     return super.dispatchKeyEvent(event)
   }
 

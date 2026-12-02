@@ -4,13 +4,7 @@ import {hasHorizontalNeighbor} from '../packages/metro-ui/src/FocusGeometry';
 describe('navigation policy and category shortcuts', () => {
   test('only actual content details rotate', () => {
     expect(navigationEffect('detail')).toBe('rotate');
-    for (const target of [
-      'hub',
-      'extensions',
-      'guide',
-      'settings',
-      'search',
-    ] as const) {
+    for (const target of ['hub', 'extensions', 'guide', 'settings'] as const) {
       expect(navigationEffect(target)).toBe('slide');
     }
   });
@@ -19,37 +13,37 @@ describe('navigation policy and category shortcuts', () => {
     rail.focus('home', 'hub-bar', 'bar');
     expect(rail.key('right', 0, 'home')).toBe('live');
     rail.focus('live', 'hub-bar', 'bar');
-    expect(rail.key('right', 0, 'live')).toBe('movies');
-    rail.focus('movies', 'hub-bar', 'bar');
-    expect(rail.key('right', 1, 'movies')).toBeUndefined();
-    expect(rail.key('right', 1, 'movies')).toBe('series');
+    expect(rail.key('right', 0, 'live')).toBe('explore');
+    rail.focus('explore', 'hub-bar', 'bar');
+    expect(rail.key('right', 1, 'explore')).toBeUndefined();
+    expect(rail.key('right', 1, 'explore')).toBe('library');
   });
   test('JS never intercepts tile movement and ignores stale category events', () => {
     const rail = new HubRail();
-    rail.focus('movies', 'film', 'content');
-    expect(rail.key('right', 0, 'movies')).toBeUndefined();
-    expect(rail.key('right', 1, 'movies')).toBeUndefined();
-    rail.focus('series', 'hub-bar', 'bar');
-    expect(rail.key('right', 1, 'movies')).toBeUndefined();
+    rail.focus('explore', 'film', 'content');
+    expect(rail.key('right', 0, 'explore')).toBeUndefined();
+    expect(rail.key('right', 1, 'explore')).toBeUndefined();
+    rail.focus('library', 'hub-bar', 'bar');
+    expect(rail.key('right', 1, 'explore')).toBeUndefined();
   });
   test('each category retains its own cursor, filters and scrolling', () => {
     const rail = new HubRail();
-    rail.focus('movies', 'film-42', 'content');
-    Object.assign(rail.position('movies'), {
+    rail.focus('explore', 'film-42', 'content');
+    Object.assign(rail.position('explore'), {
       genre: 'Animation',
       query: 'lune',
       scrollOffset: 760,
     });
-    rail.focus('series', 'series-7', 'content');
-    rail.focus('series', 'hub-bar', 'bar');
-    expect(rail.position('movies')).toEqual({
+    rail.focus('library', 'series-7', 'content');
+    rail.focus('library', 'hub-bar', 'bar');
+    expect(rail.position('explore')).toEqual({
       focusId: 'film-42',
       genre: 'Animation',
       query: 'lune',
       scrollOffset: 760,
     });
-    expect(rail.position('series').focusId).toBe('series-7');
-    expect(rail.position('series').scrollOffset).toBe(0);
+    expect(rail.position('library').focusId).toBe('series-7');
+    expect(rail.position('library').scrollOffset).toBe(0);
   });
   test('the rail is finite and release-only or discrete bar events remain supported', () => {
     const rail = new HubRail();

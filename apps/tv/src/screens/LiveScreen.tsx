@@ -3,22 +3,40 @@ import { StyleSheet, View } from 'react-native';
 import type { Channel } from '@skyplay/plugin-sdk';
 import { MetroTile, theme } from '@skyplay/metro-ui';
 import { Artwork } from '../components/Artwork';
-import { Copy, EmptyState, common } from '../components/Primitives';
+import { Button, Copy, EmptyState, common } from '../components/Primitives';
 import { fr } from '../configuration/strings';
 
 export function LiveScreen({
   channels,
   guide,
   extensions,
+  onGuide,
 }: {
   channels: Channel[];
   guide: boolean;
   extensions: () => void;
+  onGuide?: () => void;
 }) {
   const [selected, setSelected] = useState<string>();
   return (
     <View>
-      <Copy style={common.pageTitle}>{guide ? fr.guide : fr.liveTitle}</Copy>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Copy style={common.pageTitle}>{guide ? fr.guide : fr.liveTitle}</Copy>
+        {!guide && onGuide && (
+          <Button
+            id="live-guide"
+            title={fr.guide}
+            onPress={onGuide}
+            style={{ height: 44 }}
+          />
+        )}
+      </View>
       <Copy style={common.subtitle}>{fr.liveDemo}</Copy>
       {channels.length === 0 ? (
         <EmptyState

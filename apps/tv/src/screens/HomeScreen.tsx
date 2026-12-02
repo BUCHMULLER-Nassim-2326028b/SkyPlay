@@ -18,7 +18,7 @@ type Props = {
   live: () => void;
   movies: () => void;
   series: () => void;
-  catalog: () => void;
+  explore: () => void;
   search: () => void;
   pluginCount: number;
 };
@@ -103,7 +103,7 @@ export function HomeScreen({
   live,
   movies,
   series,
-  catalog,
+  explore,
   search,
   pluginCount,
 }: Props) {
@@ -182,7 +182,7 @@ export function HomeScreen({
       </MetroTile>
       <MetroTile
         id="home-extensions"
-        label={fr.extensions}
+        label={fr.exploreServices}
         onPress={extensions}
         style={[homeCells.extensions, styles.extensions]}
       >
@@ -191,7 +191,7 @@ export function HomeScreen({
         </View>
         <View style={styles.extensionsCaption}>
           <Copy lines={1} style={styles.extensionLabel}>
-            {fr.extensions}
+            {fr.exploreServices}
           </Copy>
           <Copy lines={1} style={styles.extensionMeta}>
             {fr.activeExtensions(pluginCount)}
@@ -201,7 +201,7 @@ export function HomeScreen({
 
       <Shortcut
         id="home-movies"
-        title={fr.hubs.movies}
+        title={fr.movies}
         icon="film"
         color={theme.colors.orange}
         onPress={movies}
@@ -209,7 +209,7 @@ export function HomeScreen({
       />
       <Shortcut
         id="home-series"
-        title={fr.hubs.series}
+        title={fr.seriesPlural}
         icon="series"
         color={theme.colors.purple}
         onPress={series}
@@ -224,12 +224,12 @@ export function HomeScreen({
         cell="guide"
       />
       <Shortcut
-        id="home-catalog"
-        title={fr.hubs.catalog}
+        id="home-explore"
+        title={fr.hubs.explore}
         icon="catalog"
         color={theme.colors.accent}
-        onPress={catalog}
-        cell="catalog"
+        onPress={explore}
+        cell="explore"
       />
       <Shortcut
         id="home-search"

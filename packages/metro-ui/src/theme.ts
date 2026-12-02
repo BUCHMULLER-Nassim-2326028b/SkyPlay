@@ -18,6 +18,16 @@ export const theme = {
     overlay: '#111111',
   },
   spacing: {xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48},
+  layout: {
+    headerHeight: 46,
+    commandHeight: 44,
+    commandGap: 8,
+    commandIconGap: 10,
+    commandPadding: 12,
+    headerContentGap: 24,
+    categoryMarginTop: 24,
+    categoryMarginBottom: 34,
+  },
   motion: {
     focus: 190,
     flip: 560,

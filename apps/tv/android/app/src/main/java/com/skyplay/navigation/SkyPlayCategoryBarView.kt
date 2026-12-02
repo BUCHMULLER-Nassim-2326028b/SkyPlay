@@ -139,8 +139,8 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
     if (!hasFocus() || groups.isEmpty()) return super.dispatchKeyEvent(event)
     val horizontal = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
     if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-      if (event.action == KeyEvent.ACTION_DOWN) SkyPlayToolsView.focusToolsFor(this)
-      return true
+      if (event.action == KeyEvent.ACTION_DOWN && SkyPlayToolsView.focusToolsFor(this)) return true
+      return super.dispatchKeyEvent(event)
     }
     if (!horizontal && event.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return super.dispatchKeyEvent(event)
     if (event.action == KeyEvent.ACTION_DOWN) {

@@ -71,7 +71,8 @@ class SkyPlayRailView(context: ThemedReactContext) :
   private fun findEntry(view: View, key: String, preferred: String? = null): View? {
     if (view.isFocusable && isPrimary(view) && (preferred == null ||
         role(view) == "skyplay-focus-tile-$key-$preferred" ||
-        role(view) == "skyplay-focus-action-$key-$preferred")) return view
+        role(view) == "skyplay-focus-action-$key-$preferred" ||
+        role(view).endsWith("-$preferred"))) return view
     if (view is ViewGroup) {
       for (index in 0 until view.childCount) {
         findEntry(view.getChildAt(index), key, preferred)?.let { return it }
@@ -124,7 +125,7 @@ class SkyPlayRailView(context: ThemedReactContext) :
       // Repeated ACTION_DOWN events traverse real native targets without a cooldown.
       val current = findFocus()
       val vertical = direction == FOCUS_UP || direction == FOCUS_DOWN
-      val scope = if (vertical && current != null) groupFor(current) ?: this else this
+      val scope = if (current != null && (vertical || isFilter(current))) groupFor(current) ?: this else this
       var next = findAllowed(scope, current, direction, vertical)
       val sourceGroup = current?.let { groupFor(it) }
       val targetGroup = next?.let { groupFor(it) }
@@ -144,6 +145,7 @@ class SkyPlayRailView(context: ThemedReactContext) :
 
   private fun role(view: View): String = view.getTag(R.id.view_tag_native_id) as? String ?: ""
   private fun isPrimary(view: View): Boolean = role(view).startsWith("skyplay-focus-tile-") || role(view).startsWith("skyplay-focus-action-")
+  private fun isFilter(view: View): Boolean = role(view).startsWith("skyplay-focus-filter-")
 
   private fun findAllowed(scope: ViewGroup, current: View?, direction: Int, vertical: Boolean): View? {
     val blocked = mutableListOf<View>()
@@ -151,9 +153,22 @@ class SkyPlayRailView(context: ThemedReactContext) :
       var next = FocusFinder.getInstance().findNextFocus(scope, current, direction)
       while (next != null && next !== current) {
         if (blocked.contains(next)) return null
-        val filter = role(next).startsWith("skyplay-focus-filter-")
-        val sameFilterRow = current != null && role(current).startsWith("skyplay-focus-filter-") && groupFor(next) === groupFor(current)
-        if (isPrimary(next) || (filter && (vertical || sameFilterRow))) return next
+        val filter = isFilter(next)
+        val currentFilter = current != null && isFilter(current)
+        var sameFilterRow = false
+        if (filter && current != null && currentFilter && groupFor(next) === groupFor(current)) {
+          val source = Rect()
+          val target = Rect()
+          current.getDrawingRect(source)
+          next.getDrawingRect(target)
+          scope.offsetDescendantRectToMyCoords(current, source)
+          scope.offsetDescendantRectToMyCoords(next, target)
+          sameFilterRow = source.top < target.bottom && target.top < source.bottom
+        }
+        // Horizontal filter navigation stays in its actual row and category.
+        // Only primary tiles/actions cross groups in the continuous rail.
+        val allowed = if (!vertical && currentFilter) sameFilterRow else isPrimary(next) || (filter && vertical)
+        if (allowed) return next
         // Exclude auxiliary/container targets only for this native search. They
         // remain available through their explicit vertical/filter-row flow.
         next.isFocusable = false

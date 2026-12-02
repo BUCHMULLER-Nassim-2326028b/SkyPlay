@@ -13,10 +13,13 @@ test('native category events validate the group and monotonic revision payload',
     'movies',
     {},
     {group: 'unknown', revision: 1},
-    {group: 'movies', revision: -1},
-    {group: 'movies', revision: 1.5},
-    {group: 'movies', revision: '2'},
-    {group: 'movies', revision: Infinity},
+    {group: 'explore', revision: -1},
+    {group: 'explore', revision: 1.5},
+    {group: 'explore', revision: '2'},
+    {group: 'explore', revision: Infinity},
+    {group: 'movies', revision: 1},
+    {group: 'series', revision: 1},
+    {group: 'catalog', revision: 1},
   ]) {
     expect(parseCategorySelection(value)).toBeNull();
   }

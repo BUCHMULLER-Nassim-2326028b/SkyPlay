@@ -13,12 +13,14 @@ export function GlobalNavigation({
   select,
   search,
   settings,
+  services,
 }: {
   active: Hub;
   close: () => void;
   select: (hub: Hub) => void;
   search: () => void;
   settings: () => void;
+  services: () => void;
 }) {
   const navigator = useRef<FocusNavigator>(null);
   const memory = useRef<Record<string, string>>({});
@@ -98,6 +100,15 @@ export function GlobalNavigation({
                 style={styles.row}
               >
                 <Copy style={styles.label}>{fr.search}</Copy>
+              </MetroTile>
+              <MetroTile
+                id="global-nav-services"
+                label={fr.exploreServices}
+                variant="control"
+                onPress={services}
+                style={styles.row}
+              >
+                <Copy style={styles.label}>{fr.exploreServices}</Copy>
               </MetroTile>
               <MetroTile
                 id="global-nav-settings"

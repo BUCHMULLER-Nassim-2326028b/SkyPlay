@@ -13,6 +13,7 @@ export type MetroIconName =
   | 'guide'
   | 'person'
   | 'menu'
+  | 'back'
   | 'settings'
   | 'play';
 
@@ -126,6 +127,7 @@ export function MetroIcon({
           </>
         )}
         {name === 'play' && <View style={styles.play} />}
+        {name === 'back' && <View style={styles.back} />}
         {name === 'menu' &&
           [0, 1, 2].map((i) => (
             <View key={i} style={[styles.menuLine, {top: 16 + i * 15}]} />
@@ -152,6 +154,17 @@ export function MetroIcon({
   );
 }
 const styles = StyleSheet.create({
+  back: {
+    position: 'absolute',
+    top: 17,
+    left: 23,
+    width: 28,
+    height: 28,
+    borderLeftWidth: 3,
+    borderBottomWidth: 3,
+    borderColor: theme.colors.white,
+    transform: [{rotate: '45deg'}],
+  },
   menuLine: {
     position: 'absolute',
     left: 10,

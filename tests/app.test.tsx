@@ -1,13 +1,7 @@
 ﻿import React from 'react';
 import Renderer, {act} from 'react-test-renderer';
 import type {ReactTestInstance, ReactTestRenderer} from 'react-test-renderer';
-import {
-  AccessibilityInfo,
-  Animated,
-  BackHandler,
-  DeviceEventEmitter,
-  TVEventHandler,
-} from 'react-native';
+import {BackHandler, DeviceEventEmitter, TVEventHandler} from 'react-native';
 import {HubPanorama} from '@skyplay/metro-ui';
 import SkyPlayApp from '../apps/tv/App';
 import {fr} from '../apps/tv/src/configuration/strings';
@@ -41,6 +35,21 @@ describe('TV application flows under native Jest mocks', () => {
     }
     jest.restoreAllMocks();
   });
+  const searchField = () =>
+    tree.root.findAll((node) => node.props.testID === 'search-query')[0]!;
+  const query = () => searchField().props.accessibilityValue.text as string;
+  const typeSearch = (value: string) => {
+    const length = Array.from(query()).length;
+    for (let index = 0; index < length; index++)
+      DeviceEventEmitter.emit('skyplaySearchKey', {kind: 'backspace'});
+    for (const character of Array.from(value))
+      DeviceEventEmitter.emit('skyplaySearchKey', {
+        kind: 'insert',
+        text: character,
+      });
+    // Native requestTVFocus emits this automatically on Android.
+    pressable(tree, 'explore-search').props.onFocus();
+  };
   async function renderApp() {
     await act(async () => {
       tree = Renderer.create(<SkyPlayApp />);
@@ -66,37 +75,87 @@ describe('TV application flows under native Jest mocks', () => {
   test('empty library has a real destination and its action opens the catalog', async () => {
     await renderApp();
     await act(async () => pressable(tree, 'nav-library').props.onPress());
+    expect(
+      tree.root.findAll(
+        (node) =>
+          node.type === Native.Text && node.props.children === fr.libraryTitle,
+      ),
+    ).toHaveLength(1);
+    expect(pressable(tree, 'library-filter-all')).toBeUndefined();
     const browse = pressable(tree, 'library-browse');
     expect(browse.props.focusable).toBe(true);
     expect(browse.props.nativeID).toContain('skyplay-focus-action-');
-    expect(browse.props.accessibilityLabel).toBe('Explorer le catalogue');
+    expect(browse.props.accessibilityLabel).toBe(fr.explore);
     await act(async () => browse.props.onPress());
-    expect(tree.root.findByType(HubPanorama).props.active).toBe('catalog');
-    expect(pressable(tree, 'catalog-extensions')).toBeDefined();
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('explore');
+    expect(pressable(tree, 'explore-services')).toBeDefined();
+  });
+  test('library type filters recover from empty results and return to the selected favorite', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'hero').props.onPress());
+    await act(async () => pressable(tree, 'detail-favorite').props.onPress());
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () =>
+      pressable(tree, 'global-nav-library').props.onPress(),
+    );
+    const id = 'org.skyplay.mock.default/orbital';
+    await act(async () => pressable(tree, id).props.onFocus());
+    await act(async () =>
+      pressable(tree, 'library-filter-movies').props.onFocus(),
+    );
+    await act(async () =>
+      pressable(tree, 'library-filter-movies').props.onPress(),
+    );
+    expect(pressable(tree, id)).toBeUndefined();
+    expect(pressable(tree, 'library-reset')).toBeDefined();
+    await act(async () => pressable(tree, 'library-reset').props.onFocus());
+    await act(async () => pressable(tree, 'library-reset').props.onPress());
+    await act(async () => pressable(tree, id).props.onFocus());
+    await act(async () =>
+      pressable(tree, 'library-filter-series').props.onPress(),
+    );
+    await act(async () => pressable(tree, id).props.onFocus());
+    await act(async () => pressable(tree, id).props.onPress());
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(
+      pressable(tree, 'library-filter-series').props.accessibilityState
+        .selected,
+    ).toBe(true);
+    const scope = tree.root.findAll(
+      (node) => node.props.group === 'library' && node.props.navigatorRef,
+    )[0]!;
+    expect(scope.props.memory.current.library).toBe(id);
+    await act(async () => pressable(tree, id).props.onFocus());
+    await act(async () => pressable(tree, id).props.onPress());
+    await act(async () => pressable(tree, 'detail-favorite').props.onPress());
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(pressable(tree, id)).toBeUndefined();
+    expect(pressable(tree, 'library-browse')).toBeDefined();
+    expect(pressable(tree, 'library-filter-series')).toBeUndefined();
   });
   test('native bar state mirrors the latest category without restoring focus or replaying stale selections', async () => {
     await renderApp();
     await act(async () =>
       DeviceEventEmitter.emit('skyplayCategoryChanged', {
-        group: 'movies',
+        group: 'live',
         revision: 1,
       }),
     );
     await act(async () =>
       DeviceEventEmitter.emit('skyplayCategoryChanged', {
-        group: 'series',
+        group: 'explore',
         revision: 2,
       }),
     );
     await act(async () =>
       DeviceEventEmitter.emit('skyplayCategoryChanged', {
-        group: 'movies',
+        group: 'live',
         revision: 1,
       }),
     );
-    expect(tree.root.findByType(HubPanorama).props.active).toBe('series');
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('explore');
     const scope = tree.root.findAll(
-      (node) => node.props.group === 'series' && node.props.navigatorRef,
+      (node) => node.props.group === 'explore' && node.props.navigatorRef,
     )[0]!;
     const request = jest
       .spyOn(scope.props.navigatorRef.current, 'request')
@@ -109,7 +168,7 @@ describe('TV application flows under native Jest mocks', () => {
     await act(async () =>
       pressable(tree, 'org.skyplay.mock.default/orbital').props.onFocus(),
     );
-    expect(scope.props.memory.current.series).toBe(
+    expect(scope.props.memory.current.explore).toBe(
       'org.skyplay.mock.default/orbital',
     );
     expect(scope.props.memory.current.home).toBe('hero');
@@ -160,111 +219,311 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('global panel returns to an auxiliary filter without overwriting the primary entry', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'nav-catalog').props.onPress());
+    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    await act(async () => typeSearch('heures'));
     await act(async () =>
       pressable(
         tree,
         'org.skyplay.mock.default/les-heures-bleues',
       ).props.onFocus(),
     );
-    await act(async () =>
-      pressable(tree, 'genre-Documentaire').props.onFocus(),
-    );
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
     await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
-    expect(
-      tree.root.findAll(
-        (node) => node.props.testID === 'hub-bar' && node.props.onFocus,
-      )[0]!.props.focusable,
-    ).toBe(false);
+    expect(pressable(tree, 'header-back').props.focusable).toBe(false);
     await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
     const scope = tree.root.findAll(
-      (node) => node.props.group === 'catalog' && node.props.navigatorRef,
+      (node) => node.props.group === 'browse' && node.props.navigatorRef,
     )[0]!;
     const request = jest
       .spyOn(scope.props.navigatorRef.current, 'request')
       .mockReturnValue(true);
     await act(async () => scope.props.onGeometry());
-    expect(request).toHaveBeenCalledWith('genre-Documentaire');
-    expect(scope.props.memory.current.catalog).toBe(
+    expect(request).toHaveBeenCalledWith('explore-search');
+    expect(scope.props.memory.current.browse).toBe(
       'org.skyplay.mock.default/les-heures-bleues',
     );
   });
   test('filters are auxiliary targets and cannot replace the remembered primary tile', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'nav-catalog').props.onPress());
+    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    await act(async () => typeSearch('heures'));
     const id = 'org.skyplay.mock.default/les-heures-bleues';
     await act(async () => pressable(tree, id).props.onFocus());
-    const filter = pressable(tree, 'genre-Documentaire');
+    const filter = pressable(tree, 'explore-search');
     expect(filter.props.nativeID).toContain('skyplay-focus-filter-');
     await act(async () => filter.props.onFocus());
     const scope = tree.root.findAll(
-      (node) => node.props.group === 'catalog' && node.props.navigatorRef,
+      (node) => node.props.group === 'browse' && node.props.navigatorRef,
     )[0]!;
-    expect(scope.props.memory.current.catalog).toBe(id);
+    expect(scope.props.memory.current.browse).toBe(id);
   });
-  test('movie hub opens its complete filtered catalog and restores both catalog state and hub selection', async () => {
+  test('catalog keeps its featured layout and opens a separate Genres menu', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'nav-movies').props.onPress());
-    expect(pressable(tree, 'movies-services')).toBeDefined();
-    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeUndefined();
+    await act(async () => pressable(tree, 'nav-explore').props.onPress());
     expect(
-      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues').props
-        .accessibilityLabel,
-    ).toContain(fr.categoryResumeDemo);
-    await act(async () => pressable(tree, 'movies-catalog').props.onFocus());
-    await act(async () => pressable(tree, 'movies-catalog').props.onPress());
-    expect(tree.root.findAllByType(HubPanorama)).toHaveLength(0);
-    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeUndefined();
+      tree.root.findAll((node) => node.props.testID === 'search-input'),
+    ).toHaveLength(0);
+    await act(async () => pressable(tree, 'explore-catalog').props.onFocus());
+    await act(async () => pressable(tree, 'explore-catalog').props.onPress());
+    expect(pressable(tree, 'catalog-movies-new')).toBeDefined();
+    expect(pressable(tree, 'catalog-movies-genres')).toBeDefined();
+    expect(pressable(tree, 'catalog-movies-search')).toBeDefined();
+    expect(pressable(tree, 'catalog-movies-genre-Animation')).toBeUndefined();
+    for (const id of ['catalog-movies-all', 'browse-genres'])
+      expect(pressable(tree, id)).toBeUndefined();
     await act(async () =>
-      pressable(
-        tree,
-        'org.skyplay.mock.default/les-heures-bleues',
-      ).props.onFocus(),
+      pressable(tree, 'catalog-movies-new').props.onFocus(),
     );
-    await act(async () => pressable(tree, 'genre-Animation').props.onPress());
+    await act(async () =>
+      pressable(tree, 'catalog-movies-genres').props.onFocus(),
+    );
+    await act(async () =>
+      pressable(tree, 'catalog-movies-genres').props.onPress(),
+    );
+    expect(pressable(tree, 'Famille')).toBeDefined();
+    expect(pressable(tree, 'Anime')).toBeDefined();
+    const genre = 'Animation';
+    await act(async () => pressable(tree, genre).props.onFocus());
+    await act(async () => pressable(tree, genre).props.onPress());
     const film = 'org.skyplay.mock.default/voyage-lunaire';
+    expect(pressable(tree, film)).toBeDefined();
     expect(
-      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
+      pressable(tree, 'org.skyplay.mock.default/neon-district'),
     ).toBeUndefined();
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'search-input'),
+    ).toHaveLength(0);
     await act(async () => pressable(tree, film).props.onFocus());
     await act(async () => pressable(tree, film).props.onPress());
     await act(async () => pressable(tree, 'header-back').props.onPress());
-    expect(
-      pressable(tree, 'genre-Animation').props.accessibilityState.selected,
-    ).toBe(true);
-    expect(pressable(tree, film)).toBeDefined();
-    const collection = tree.root.findAll(
-      (node) =>
-        node.props.group === 'collection-movies' && node.props.navigatorRef,
-    )[0]!;
-    expect(collection.props.memory.current['collection-movies']).toBe(film);
-    await act(async () => pressable(tree, 'header-back').props.onPress());
-    expect(tree.root.findByType(HubPanorama).props.active).toBe('movies');
-    const hubScope = tree.root.findAll(
-      (node) => node.props.group === 'movies' && node.props.navigatorRef,
-    )[0]!;
-    expect(hubScope.props.memory.current.movies).toBe('movies-catalog');
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
-    ).toBeDefined();
-  });
-  test('series services open the real extension manager and the series catalog excludes movies', async () => {
-    await renderApp();
-    await act(async () => pressable(tree, 'nav-series').props.onPress());
-    await act(async () => pressable(tree, 'series-services').props.onFocus());
-    await act(async () => pressable(tree, 'series-services').props.onPress());
-    expect(pressable(tree, 'toggle-org.skyplay.mock.default')).toBeDefined();
-    await act(async () => pressable(tree, 'header-back').props.onPress());
-    expect(tree.root.findByType(HubPanorama).props.active).toBe('series');
     const scope = tree.root.findAll(
-      (node) => node.props.group === 'series' && node.props.navigatorRef,
+      (node) =>
+        node.props.group === 'collection-movies-Animation' &&
+        node.props.navigatorRef,
     )[0]!;
-    expect(scope.props.memory.current.series).toBe('series-services');
-    await act(async () => pressable(tree, 'series-catalog').props.onPress());
-    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeDefined();
+    expect(scope.props.memory.current['collection-movies-Animation']).toBe(
+      film,
+    );
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(pressable(tree, genre)).toBeDefined();
+    const genresScope = tree.root.findAll(
+      (node) => node.props.group === 'genres-movies' && node.props.navigatorRef,
+    )[0]!;
+    expect(genresScope.props.memory.current['genres-movies']).toBe(genre);
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    const catalog = tree.root.findAll(
+      (node) => node.props.group === 'catalog' && node.props.navigatorRef,
+    )[0]!;
+    expect(catalog.props.memory.current.catalog).toBe('catalog-movies-genres');
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('explore');
+  });
+  test('integrated remote keyboard edits the unified search and completes actual suggestions without the system IME', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    expect(searchField().props.focusable).toBe(false);
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'search-input'),
+    ).toHaveLength(0);
+    for (const value of ['n', 'e', 'o', 'n']) {
+      await act(async () =>
+        pressable(tree, `search-key-${value}`).props.onPress(),
+      );
+    }
+    expect(query()).toBe('neon');
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/neon-district'),
+    ).toBeDefined();
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/voyage-lunaire'),
+    ).toBeUndefined();
+    await act(async () => pressable(tree, 'search-space').props.onPress());
+    expect(query()).toBe('neon ');
+    await act(async () => pressable(tree, 'search-delete').props.onPress());
+    await act(async () => pressable(tree, 'search-delete').props.onPress());
+    expect(query()).toBe('neo');
+    await act(async () => pressable(tree, 'search-key-o').props.onFocus());
+    await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
+    await act(async () => pressable(tree, 'navigation-close').props.onPress());
+    const restoredScope = tree.root.findAll(
+      (node) => node.props.group === 'browse' && node.props.navigatorRef,
+    )[0]!;
+    const request = jest
+      .spyOn(restoredScope.props.navigatorRef.current, 'request')
+      .mockReturnValue(true);
+    await act(async () => restoredScope.props.onGeometry());
+    expect(request).toHaveBeenCalledWith('search-key-o');
+    request.mockRestore();
+    await act(async () => pressable(tree, 'search-key-o').props.onFocus());
+    const completion = tree.root.findAll(
+      (node) =>
+        typeof node.props.testID === 'string' &&
+        node.props.testID.startsWith('search-suggestion-') &&
+        node.props.onPress,
+    )[0]!;
+    await act(async () => completion.props.onFocus());
+    await act(async () => completion.props.onPress());
+    expect(query()).toBe('Néon District');
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/neon-district'),
+    ).toBeDefined();
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    const id = 'org.skyplay.mock.default/neon-district';
+    await act(async () => pressable(tree, id).props.onFocus());
+    await act(async () => pressable(tree, id).props.onPress());
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(query()).toBe('Néon District');
+    expect(searchField().props.focusable).toBe(false);
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'search-input'),
+    ).toHaveLength(0);
+    const scope = tree.root.findAll(
+      (node) => node.props.group === 'browse' && node.props.navigatorRef,
+    )[0]!;
+    expect(scope.props.memory.current.browse).toBe(id);
+  });
+  test('hardware text is captured outside a field and suspended under global navigation', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    await act(async () => typeSearch('NEON'));
+    await act(async () =>
+      pressable(tree, 'org.skyplay.mock.default/neon-district').props.onFocus(),
+    );
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplaySearchKey', {kind: 'insert', text: 'x'}),
+    );
+    expect(query()).toBe('NEONx');
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplaySearchKey', {kind: 'backspace'}),
+    );
+    expect(query()).toBe('NEON');
+    await act(async () => {
+      DeviceEventEmitter.emit('skyplayToggleNavigation');
+      DeviceEventEmitter.emit('skyplaySearchKey', {
+        kind: 'insert',
+        text: 'ignored',
+      });
+    });
+    expect(query()).toBe('NEON');
+    expect(pressable(tree, 'explore-search').props.focusable).toBe(false);
+    await act(async () => pressable(tree, 'navigation-close').props.onPress());
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplaySearchKey', {kind: 'insert', text: '!'}),
+    );
+    expect(query()).toBe('NEON!');
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplaySearchKey', {kind: 'insert', text: '\n'}),
+    );
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplaySearchKey', {kind: 'insert', text: 17}),
+    );
+    expect(query()).toBe('NEON!');
+  });
+  test('series menu opens its new releases and services preserve the secondary category', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'home-series').props.onPress());
+    await act(async () =>
+      pressable(tree, 'catalog-series-new').props.onFocus(),
+    );
+    await act(async () =>
+      pressable(tree, 'catalog-series-new').props.onPress(),
+    );
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/neon-district'),
+    ).toBeDefined();
     expect(
       pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
     ).toBeUndefined();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    await act(async () =>
+      pressable(tree, 'nav-catalog-services').props.onPress(),
+    );
+    await act(async () =>
+      pressable(tree, 'catalog-add-service').props.onFocus(),
+    );
+    await act(async () =>
+      pressable(tree, 'catalog-add-service').props.onPress(),
+    );
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe(
+      'catalog-services',
+    );
+    expect(pressable(tree, 'catalog-add-service')).toBeDefined();
+  });
+  test('catalog native category events preserve the secondary bar and reject stale selections', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'nav-explore').props.onPress());
+    await act(async () => pressable(tree, 'explore-catalog').props.onPress());
+    const bar = () =>
+      tree.root.findAll(
+        (node) => node.props.testID === 'catalog-bar' && node.props.onFocus,
+      )[0]!;
+    await act(async () => bar().props.onFocus());
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplayCategoryChanged', {
+        group: 'catalog-services',
+        revision: 2,
+      }),
+    );
+    await act(async () =>
+      DeviceEventEmitter.emit('skyplayCategoryChanged', {
+        group: 'catalog-series',
+        revision: 1,
+      }),
+    );
+    expect(bar().props.accessibilityValue.text).toBe(fr.videoServices);
+    expect(pressable(tree, 'catalog-add-service')).toBeDefined();
+    await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
+    await act(async () => pressable(tree, 'navigation-close').props.onPress());
+    expect(bar().props.accessibilityValue.text).toBe(fr.videoServices);
+  });
+  test('a video service can be added from the redesigned manager and provides validated catalog content', async () => {
+    await renderApp();
+    await act(async () => pressable(tree, 'nav-explore').props.onPress());
+    await act(async () => pressable(tree, 'explore-catalog').props.onPress());
+    const bar = tree.root.findAll(
+      (node) => node.props.testID === 'catalog-bar' && node.props.onFocus,
+    )[0]!;
+    await act(async () => bar.props.onFocus());
+    await act(async () =>
+      pressable(tree, 'nav-catalog-services').props.onPress(),
+    );
+    await act(async () =>
+      pressable(tree, 'catalog-add-service').props.onFocus(),
+    );
+    await act(async () =>
+      pressable(tree, 'catalog-add-service').props.onPress(),
+    );
+    const add = 'add-org.skyplay.documentary';
+    expect(pressable(tree, add)).toBeDefined();
+    await act(async () => pressable(tree, add).props.onPress());
+    await settle();
+    expect(
+      pressable(tree, 'toggle-org.skyplay.documentary.default'),
+    ).toBeDefined();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(
+      pressable(tree, 'service-org.skyplay.documentary.default'),
+    ).toBeDefined();
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
+    await act(async () => typeSearch('rivages'));
+    expect(
+      pressable(tree, 'org.skyplay.documentary.default/rivages-du-monde'),
+    ).toBeDefined();
+    expect(
+      tree.root.findAll(
+        (node) =>
+          node.props.testID === 'explore-results' &&
+          node.props.numColumns === 4,
+      ).length,
+    ).toBeGreaterThan(0);
   });
   test('toolbar and incidental bar focus cannot cancel a tile handoff or overwrite its memory', async () => {
     jest.spyOn(Native, 'findNodeHandle').mockReturnValue(42);
@@ -319,32 +578,25 @@ describe('TV application flows under native Jest mocks', () => {
     };
     await focusIn('live', 'org.skyplay.mock.default/explore');
     expect(tree.root.findByType(HubPanorama).props.active).toBe('live');
-    await focusIn('movies', 'org.skyplay.mock.default/les-heures-bleues');
-    expect(tree.root.findByType(HubPanorama).props.active).toBe('movies');
+    await focusIn('explore', 'org.skyplay.mock.default/voyage-lunaire');
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('explore');
     await focusIn('live', 'org.skyplay.mock.default/cosmos');
     expect(tree.root.findByType(HubPanorama).props.active).toBe('live');
   });
-  test('category changes retarget immediately and keep the active page interactive', async () => {
-    jest
-      .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
-      .mockResolvedValue(false);
-    jest.spyOn(Animated, 'timing').mockImplementation(() => ({
-      start: jest.fn(),
-      stop: jest.fn(),
-      reset: jest.fn(),
-    }));
+  test('category changes retarget immediately and only the four useful groups are exposed', async () => {
     await renderApp();
-    const panorama = () => tree.root.findByType(HubPanorama);
+    await act(async () => pressable(tree, 'nav-explore').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('explore');
+    await act(async () => pressable(tree, 'nav-library').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('library');
+    expect(pressable(tree, 'library-browse')).toBeDefined();
+    for (const obsolete of ['nav-movies', 'nav-series', 'nav-catalog'])
+      expect(pressable(tree, obsolete)).toBeUndefined();
     await act(async () => pressable(tree, 'nav-live').props.onPress());
+    await act(async () => pressable(tree, 'live-guide').props.onPress());
     expect(pressable(tree, 'org.skyplay.mock.default/explore')).toBeDefined();
-    await act(async () => pressable(tree, 'nav-movies').props.onPress());
-    await act(async () => pressable(tree, 'nav-series').props.onPress());
-    expect(panorama().props.active).toBe('series');
-    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeDefined();
-    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeDefined();
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/les-heures-bleues'),
-    ).toBeUndefined();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('live');
   });
   test('all rail groups stay mounted and retain focus memory while the cursor moves', async () => {
     await renderApp();
@@ -360,7 +612,7 @@ describe('TV application flows under native Jest mocks', () => {
         )
         .map((node) => node.props.testID),
     );
-    expect(groups.size).toBe(6);
+    expect(groups.size).toBe(4);
     await act(async () => pressable(tree, 'nav-live').props.onPress());
     expect(
       tree.root.findAll((node) => node.props.testID === 'rail-page-home')[0],
@@ -389,6 +641,7 @@ describe('TV application flows under native Jest mocks', () => {
       tree.root.findAll(
         (node) =>
           node.props.testID === 'hub-bar' &&
+          node.props.accessibilityValue &&
           typeof node.props.onFocus === 'function',
       )[0]!;
     await act(async () => pressable(tree, 'hero').props.onFocus());
@@ -396,19 +649,19 @@ describe('TV application flows under native Jest mocks', () => {
     await act(async () => remote?.({eventType: 'right', eventKeyAction: 1}));
     expect(bar().props.accessibilityValue.text).toBe(fr.hubs.live);
     await act(async () => remote?.({eventType: 'right', eventKeyAction: 1}));
-    expect(bar().props.accessibilityValue.text).toBe('films');
+    expect(bar().props.accessibilityValue.text).toBe(fr.hubs.explore);
     await act(async () => bar().props.onFocus());
     const selected = 'org.skyplay.mock.default/voyage-lunaire';
     await act(async () => pressable(tree, selected).props.onFocus());
     await act(async () => bar().props.onFocus());
     await act(async () => remote?.({eventType: 'right', eventKeyAction: 1}));
-    expect(bar().props.accessibilityValue.text).toBe('séries');
+    expect(bar().props.accessibilityValue.text).toBe(fr.hubs.library);
     await act(async () => remote?.({eventType: 'left', eventKeyAction: 1}));
-    expect(bar().props.accessibilityValue.text).toBe('films');
+    expect(bar().props.accessibilityValue.text).toBe(fr.hubs.explore);
     const scope = tree.root.findAll(
-      (node) => node.props.group === 'movies' && node.props.navigatorRef,
+      (node) => node.props.group === 'explore' && node.props.navigatorRef,
     )[0]!;
-    expect(scope.props.memory.current.movies).toBe(selected);
+    expect(scope.props.memory.current.explore).toBe(selected);
     expect(
       pressable(tree, 'org.skyplay.mock.default/voyage-lunaire'),
     ).toBeDefined();
@@ -429,24 +682,18 @@ describe('TV application flows under native Jest mocks', () => {
   test('Xbox-style dashboard shortcuts open their corresponding screens', async () => {
     await renderApp();
     await act(async () => pressable(tree, 'home-movies').props.onPress());
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/voyage-lunaire'),
-    ).toBeDefined();
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/neon-district'),
-    ).toBeUndefined();
-    await act(async () => pressable(tree, 'nav-home').props.onPress());
+    expect(pressable(tree, 'catalog-movies-new')).toBeDefined();
+    expect(pressable(tree, 'catalog-series-new')).toBeUndefined();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
     await act(async () => pressable(tree, 'home-series').props.onPress());
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/neon-district'),
-    ).toBeDefined();
-    await act(async () => pressable(tree, 'nav-home').props.onPress());
-    await act(async () => pressable(tree, 'home-catalog').props.onPress());
-    expect(pressable(tree, 'catalog-extensions')).toBeDefined();
+    expect(pressable(tree, 'catalog-series-new')).toBeDefined();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    await act(async () => pressable(tree, 'home-explore').props.onPress());
+    expect(pressable(tree, 'explore-catalog')).toBeDefined();
     await act(async () => pressable(tree, 'nav-home').props.onPress());
     await act(async () => pressable(tree, 'home-search').props.onPress());
     expect(
-      tree.root.findAll((node) => node.props.testID === 'search-input').length,
+      tree.root.findAll((node) => node.props.testID === 'search-query').length,
     ).toBeGreaterThan(0);
     await act(async () => pressable(tree, 'header-menu').props.onPress());
     await act(async () =>
@@ -458,62 +705,78 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('the bar is a single focus target and preserves content memory', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'nav-movies').props.onPress());
+    await act(async () => pressable(tree, 'nav-explore').props.onPress());
     const bar = () =>
       tree.root.findAll(
         (node) =>
           node.props.testID === 'hub-bar' &&
+          node.props.accessibilityValue &&
           typeof node.props.onFocus === 'function',
       )[0]!;
-    expect(bar().props.accessibilityValue.text).toBe('films');
-    expect(pressable(tree, 'nav-movies').props.focusable).toBe(false);
-    expect(pressable(tree, 'nav-series').props.focusable).toBe(false);
+    expect(bar().props.accessibilityValue.text).toBe(fr.hubs.explore);
+    expect(pressable(tree, 'nav-explore').props.focusable).toBe(false);
+    expect(pressable(tree, 'nav-library').props.focusable).toBe(false);
     const item = 'org.skyplay.mock.default/voyage-lunaire';
     await act(async () => pressable(tree, item).props.onFocus());
     await act(async () => {
       pressable(tree, item).props.onBlur();
       bar().props.onFocus();
     });
-    expect(bar().props.accessibilityValue.text).toBe('films');
-    await act(async () => pressable(tree, 'nav-series').props.onPress());
+    expect(bar().props.accessibilityValue.text).toBe(fr.hubs.explore);
+    await act(async () => pressable(tree, 'nav-library').props.onPress());
     const scope = tree.root.findAll(
-      (node) => node.props.memory?.current && node.props.group === 'series',
+      (node) => node.props.memory?.current && node.props.group === 'library',
     )[0]!;
-    expect(scope.props.memory.current.movies).toBe(item);
-    expect(bar().props.accessibilityValue.text).toBe('séries');
+    expect(scope.props.memory.current.explore).toBe(item);
+    expect(bar().props.accessibilityValue.text).toBe(fr.hubs.library);
   });
-  test('search matches accents and animation stays in the corresponding movie or series hub', async () => {
+  test('search always lists the alphabetic catalog, intersects type and query, and restores the selected type', async () => {
     await renderApp();
     await act(async () => pressable(tree, 'header-search').props.onPress());
-    const input = tree.root.findAll(
-      (node) =>
-        node.props.testID === 'search-input' &&
-        typeof node.props.onChangeText === 'function',
-    )[0]!;
-    await act(async () => input.props.onChangeText('NEON'));
+    const data = () =>
+      tree.root.findAll(
+        (node) =>
+          node.props.testID === 'explore-results' &&
+          Array.isArray(node.props.data),
+      )[0]!.props.data;
+    expect(data()).toHaveLength(6);
+    expect(data()[0].id).toBe('dune-silencieuse');
+    expect(data()[5].id).toBe('sous-la-canopee');
+    expect(pressable(tree, 'type-all').props.accessibilityState.selected).toBe(
+      true,
+    );
+    await act(async () => typeSearch('Animation'));
+    const film = 'org.skyplay.mock.default/voyage-lunaire';
+    const series = 'org.skyplay.mock.default/neon-district';
+    expect(pressable(tree, film)).toBeDefined();
+    expect(pressable(tree, series)).toBeDefined();
+    await act(async () => pressable(tree, 'type-movies').props.onFocus());
+    await act(async () => pressable(tree, 'type-movies').props.onPress());
+    expect(query()).toBe('Animation');
+    expect(pressable(tree, film)).toBeDefined();
+    expect(pressable(tree, series)).toBeUndefined();
+    await act(async () => pressable(tree, 'type-series').props.onFocus());
+    await act(async () => pressable(tree, 'type-series').props.onPress());
+    expect(pressable(tree, film)).toBeUndefined();
+    expect(pressable(tree, series)).toBeDefined();
+    await act(async () => pressable(tree, series).props.onFocus());
+    await act(async () => pressable(tree, series).props.onPress());
+    await act(async () => pressable(tree, 'header-back').props.onPress());
     expect(
-      pressable(tree, 'org.skyplay.mock.default/neon-district'),
-    ).toBeDefined();
-    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeUndefined();
-    await act(async () => input.props.onChangeText('introuvable'));
+      pressable(tree, 'type-series').props.accessibilityState.selected,
+    ).toBe(true);
+    expect(query()).toBe('Animation');
+    await act(async () => typeSearch('introuvable'));
+    await act(async () => pressable(tree, 'search-clear').props.onPress());
+    expect(query()).toBe('');
+    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeDefined();
+    expect(pressable(tree, film)).toBeUndefined();
     expect(
-      pressable(tree, 'org.skyplay.mock.default/neon-district'),
-    ).toBeUndefined();
-    await act(async () => pressable(tree, 'header-menu').props.onPress());
-    await act(async () => pressable(tree, 'global-nav-movies').props.onPress());
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/voyage-lunaire'),
-    ).toBeDefined();
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/neon-district'),
-    ).toBeUndefined();
-    await act(async () => pressable(tree, 'nav-series').props.onPress());
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/neon-district'),
-    ).toBeDefined();
-    expect(
-      pressable(tree, 'org.skyplay.mock.default/voyage-lunaire'),
-    ).toBeUndefined();
+      pressable(tree, 'type-series').props.accessibilityState.selected,
+    ).toBe(true);
+    await act(async () => pressable(tree, 'explore-search').props.onFocus());
+    await act(async () => pressable(tree, 'type-all').props.onPress());
+    expect(data()).toHaveLength(6);
   });
   test('back restores the focused tile and favorites survive source disabling in the session', async () => {
     const listeners: Array<() => boolean> = [];
@@ -556,7 +819,10 @@ describe('TV application flows under native Jest mocks', () => {
     await act(async () =>
       pressable(tree, 'global-nav-library').props.onPress(),
     );
-    expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeDefined();
+    expect(
+      pressable(tree, 'org.skyplay.mock.default/orbital').props
+        .accessibilityLabel,
+    ).toContain(fr.libraryUnavailable);
     await act(async () =>
       pressable(tree, 'org.skyplay.mock.default/orbital').props.onPress(),
     );
