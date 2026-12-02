@@ -79,10 +79,24 @@ export const fr = {
   series: 'Série',
   min: 'min',
   sources: 'Sources disponibles',
+  chooseSource: 'Choisir une source',
+  closeSources: 'Fermer les sources',
+  sourceCount: (count: number) => `${count} source${count > 1 ? 's' : ''}`,
+  episodes: 'Épisodes',
+  episodeCount: (count: number) => `${count} épisode${count > 1 ? 's' : ''}`,
+  seasonLabel: (season: number) => `Saison ${season}`,
+  playContent: 'Lire',
+  playEpisode: (season: number, number: number) =>
+    `Lire S${String(season).padStart(2, '0')} · E${String(number).padStart(2, '0')}`,
+  episodeCode: (season: number, number: number) =>
+    `S${String(season).padStart(2, '0')} · E${String(number).padStart(2, '0')}`,
+  backToDetails: 'Retour à la fiche',
   sourceMock: 'Source fictive. Lecture indisponible dans cette tranche',
   preview: 'Aperçu de la lecture',
   previewInfo:
     'Ce contenu et ses sources sont fictifs. Le lecteur multimédia sera intégré dans une prochaine tranche.',
+  playbackSelected: (target: string, source: string) =>
+    `${target} · ${source} — Ce contenu et ses sources sont fictifs. Le lecteur multimédia sera intégré dans une prochaine tranche.`,
   noPlayback: '▷  Lecture · démo',
   favorite: 'Ajouter aux favoris',
   unfavorite: 'Retirer des favoris',

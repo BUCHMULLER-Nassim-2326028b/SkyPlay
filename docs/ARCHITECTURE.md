@@ -56,7 +56,7 @@ Voir [ADR 0001](adr/0001-tv-foundations.md), [SDK](PLUGIN_SDK.md), [animations e
 
 ## Rail et g?om?trie du dashboard
 
-`HubRail` porte la politique de franchissement, les gestes et les positions de cat?gorie. `navigationEffect` r?serve la rotation aux routes de fiche ; l?apparence d?un raccourci ne d?cide plus de la transition. Le registre de `metro-ui` mesure les cibles natives, d?termine les bords horizontaux et laisse Android naviguer ? l?int?rieur. La g?om?trie inconnue interdit les franchissements. Les r?sultats d??v?nements d?une ancienne cat?gorie sont ignor?s.
+`HubRail` porte la politique de franchissement, les gestes et les positions de cat?gorie. `navigationEffect` applique un slide flottant natif à toutes les routes secondaires, sans rotation 3D. Le registre de `metro-ui` mesure les cibles natives, d?termine les bords horizontaux et laisse Android naviguer ? l?int?rieur. La g?om?trie inconnue interdit les franchissements. Les r?sultats d??v?nements d?une ancienne cat?gorie sont ignor?s.
 
 `homeGrid.ts` d?crit les placements en cellules enti?res ; `createTileGrid` transforme ces spans en rectangles ? module carr? commun. Le contenu, le rendu et le focus utilisent ces m?mes rectangles. Voir [ADR 0003](adr/0003-category-rail.md).
 
@@ -66,7 +66,7 @@ Le dashboard est un espace horizontal unique : `HubPanorama` garde les quatre ca
 
 Le composant Kotlin `SkyPlayRailView` gère les répétitions de la télécommande et une caméra amortie via Choreographer sur le thread UI. La caméra cadre la catégorie entière au franchissement de sa frontière, en conservant sa vitesse. La navigation verticale est limitée au groupe courant : Bas sans voisin ne bouge pas, Haut sans voisin rejoint la barre. Le suivi vertical maintient la ligne sélectionnée entièrement visible.
 
-La barre peut cadrer un groupe sans transférer le focus, puis Bas rejoint sa tuile mémorisée. Les accès explicites et Retour utilisent une intention de focus pour protéger la destination contre les replis natifs sur Rechercher/Paramètres. Les fiches restent des routes externes au dashboard et conservent leur rotation. Voir [ADR 0006](adr/0006-native-focus-world.md), qui remplace les transitions par catégorie des ADR précédents.
+La barre peut cadrer un groupe sans transférer le focus, puis Bas rejoint sa tuile mémorisée. Les accès explicites et Retour utilisent une intention de focus pour protéger la destination contre les replis natifs sur Rechercher/Paramètres. Les fiches utilisent également un slide natif flottant, un arrière-plan pleine largeur avec voile sombre, une vue épisodes pour les séries et un sélecteur de sources à la demande. Voir [ADR 0006](adr/0006-native-focus-world.md) et [ADR 0019](adr/0019-netflix-details-slide-transitions.md).
 
 Les sources partagées du monorepo sont déclarées comme entrées Gradle du bundling pour éviter un bytecode périmé après modification de metro-ui. Le nouveau composant natif nécessite une reconstruction de l’APK.
 

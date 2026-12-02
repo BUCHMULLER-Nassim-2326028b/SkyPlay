@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import Renderer, {act} from 'react-test-renderer';
 import type {ReactTestInstance, ReactTestRenderer} from 'react-test-renderer';
 import {BackHandler, DeviceEventEmitter, TVEventHandler} from 'react-native';
@@ -736,18 +736,81 @@ describe('TV application flows under native Jest mocks', () => {
       pressable(tree, 'org.skyplay.mock.default/voyage-lunaire'),
     ).toBeDefined();
   });
-  test('dashboard is driven by the plugin and details show multiple mock sources', async () => {
+  test('dashboard is driven by the plugin and details open multiple mock sources on click', async () => {
     await renderApp();
     expect(pressable(tree, 'hero')).toBeDefined();
     expect(pressable(tree, 'hero').props.focusable).toBe(true);
     expect(pressable(tree, 'home-library')).toBeUndefined();
     await act(async () => pressable(tree, 'hero').props.onPress());
-    expect(pressable(tree, 'source-studio')).toBeDefined();
-    expect(pressable(tree, 'source-archive')).toBeDefined();
+    expect(pressable(tree, 'source-studio')).toBeUndefined();
+    expect(pressable(tree, 'source-archive')).toBeUndefined();
     expect(pressable(tree, 'detail-primary').props.hasTVPreferredFocus).toBe(
       false,
     );
     expect(pressable(tree, 'detail-primary').props.focusable).toBe(true);
+    await act(async () => pressable(tree, 'detail-primary').props.onPress());
+    expect(pressable(tree, 'source-studio')).toBeDefined();
+    expect(pressable(tree, 'source-archive')).toBeDefined();
+    expect(pressable(tree, 'detail-primary').props.focusable).toBe(false);
+    await act(async () => pressable(tree, 'source-studio').props.onPress());
+    expect(pressable(tree, 'source-studio')).toBeUndefined();
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'detail-notice').length,
+    ).toBeGreaterThan(0);
+  });
+  test('series episodes view opens sources on click when multiple exist and skips picker for single source', async () => {
+    const listeners: Array<() => boolean> = [];
+    jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_event, callback) => {
+        listeners.push(callback as () => boolean);
+        return {
+          remove: () => {
+            const index = listeners.indexOf(callback as () => boolean);
+            if (index >= 0) {
+              listeners.splice(index, 1);
+            }
+          },
+        };
+      });
+    await renderApp();
+    await act(async () => pressable(tree, 'hero').props.onPress());
+    await act(async () => pressable(tree, 'detail-episodes').props.onPress());
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'detail-episodes-view')
+        .length,
+    ).toBeGreaterThan(0);
+    await act(async () =>
+      pressable(tree, 'episode-orbital-s01e02').props.onPress(),
+    );
+    expect(pressable(tree, 'source-studio')).toBeDefined();
+    expect(pressable(tree, 'source-archive')).toBeDefined();
+    await act(async () => {
+      listeners[listeners.length - 1]?.();
+    });
+    expect(pressable(tree, 'source-studio')).toBeUndefined();
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'detail-episodes-view')
+        .length,
+    ).toBeGreaterThan(0);
+    await act(async () => {
+      listeners[listeners.length - 1]?.();
+    });
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'detail-episodes-view'),
+    ).toHaveLength(0);
+    expect(pressable(tree, 'detail-episodes')).toBeDefined();
+    await act(async () => {
+      listeners[listeners.length - 1]?.();
+    });
+    await act(async () =>
+      pressable(tree, 'org.skyplay.mock.default/sous-la-canopee').props.onPress(),
+    );
+    await act(async () => pressable(tree, 'detail-primary').props.onPress());
+    expect(pressable(tree, 'source-studio')).toBeUndefined();
+    expect(
+      tree.root.findAll((node) => node.props.testID === 'detail-notice').length,
+    ).toBeGreaterThan(0);
   });
   test('home keeps its composition with distinct content and one contextual program instead of category shortcuts', async () => {
     await renderApp();

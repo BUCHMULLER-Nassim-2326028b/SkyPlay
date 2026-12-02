@@ -2,9 +2,14 @@ import {HubRail, navigationEffect} from '../apps/tv/src/navigation/rail';
 import {hasHorizontalNeighbor} from '../packages/metro-ui/src/FocusGeometry';
 
 describe('navigation policy and category shortcuts', () => {
-  test('only actual content details rotate', () => {
-    expect(navigationEffect('detail')).toBe('rotate');
-    for (const target of ['hub', 'extensions', 'guide', 'settings'] as const) {
+  test('all secondary screens use slide transitions without 3D rotation', () => {
+    for (const target of [
+      'detail',
+      'hub',
+      'extensions',
+      'guide',
+      'settings',
+    ] as const) {
       expect(navigationEffect(target)).toBe('slide');
     }
   });

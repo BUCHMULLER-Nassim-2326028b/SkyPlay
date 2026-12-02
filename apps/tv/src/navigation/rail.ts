@@ -23,9 +23,9 @@ export type NavigationTarget =
   | 'genres'
   | 'settings';
 
-/** Animation follows route semantics, never the appearance of a shortcut. */
-export function navigationEffect(target: NavigationTarget): 'rotate' | 'slide' {
-  return target === 'detail' ? 'rotate' : 'slide';
+/** Secondary screens use native-driven floating slides instead of 3D flips. */
+export function navigationEffect(_target: NavigationTarget): 'slide' {
+  return 'slide';
 }
 
 /** Gesture policy only: Android remains responsible for spatial tile navigation. */

@@ -31,6 +31,24 @@ const SourceSchema = z.object({
   kind: z.literal('mock'),
 });
 
+const EpisodeSchema = z.object({
+  id: z.string().min(1).max(120),
+  season: z.number().int().positive(),
+  number: z.number().int().positive(),
+  title: z.string().min(1).max(150),
+  durationMinutes: z.number().int().positive(),
+  description: z.string().max(1000).optional(),
+  sources: z
+    .array(SourceSchema)
+    .max(20)
+    .refine(
+      (sources) =>
+        new Set(sources.map((source) => source.id)).size === sources.length,
+      'Duplicate source IDs',
+    )
+    .optional(),
+});
+
 /** Provider IDs are scoped by the manager; a canonical ID is not a title match. */
 export const MediaSchema = z.object({
   id: z.string().min(1).max(120),
@@ -50,8 +68,18 @@ export const MediaSchema = z.object({
       'Duplicate source IDs',
     ),
   episode: z.string().max(100).optional(),
+  episodes: z
+    .array(EpisodeSchema)
+    .max(200)
+    .refine(
+      (episodes) =>
+        new Set(episodes.map((episode) => episode.id)).size === episodes.length,
+      'Duplicate episode IDs',
+    )
+    .optional(),
 });
 export type Media = z.infer<typeof MediaSchema>;
+export type MediaEpisode = z.infer<typeof EpisodeSchema>;
 export type PlaybackSource = z.infer<typeof SourceSchema>;
 export type CatalogItem = Media & {
   pluginId: string;

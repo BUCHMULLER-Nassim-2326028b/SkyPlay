@@ -18,7 +18,6 @@ import {
   MetroIcon,
   MotionProvider,
   Panorama,
-  Turnstile,
   theme,
   playInterfaceSound,
   playCategorySound,
@@ -27,7 +26,6 @@ import type {
   FocusMemory,
   FocusNavigator,
   RailCameraHandle,
-  TileRect,
 } from '@skyplay/metro-ui';
 import type { CatalogItem } from '@skyplay/plugin-sdk';
 import { PluginManager } from '@skyplay/plugin-manager';
@@ -49,7 +47,7 @@ import { DiscoveryScreen } from '../screens/DiscoveryScreen';
 import { CatalogHubScreen } from '../screens/CatalogHubScreen';
 import type { CatalogCategory } from '../screens/CatalogHubScreen';
 import { builtInServices } from './builtInServices';
-import { DetailsScreen } from '../screens/DetailsScreen';
+import { DetailBackdrop, DetailsScreen } from '../screens/DetailsScreen';
 import { ExtensionsScreen } from '../screens/ExtensionsScreen';
 import { LiveScreen } from '../screens/LiveScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
@@ -62,21 +60,19 @@ import {
 } from '../navigation/NativeCategoryBar';
 import type { CategorySelection } from '../navigation/NativeCategoryBar';
 import { NativeTools, nativeToolNavigation } from '../navigation/NativeTools';
-import { HUBS, HubRail, navigationEffect } from '../navigation/rail';
+import { HUBS, HubRail } from '../navigation/rail';
 import type { FocusZone, HubPosition } from '../navigation/rail';
 import { acceptsFocus } from '../navigation/focusIntent';
 import type { FocusIntent } from '../navigation/focusIntent';
 
-type Point = { x: number; y: number };
-type Route = (
+type Route =
   | { kind: 'hub'; hub: Hub }
   | { kind: 'detail'; item: CatalogItem }
   | { kind: 'guide'; channelKey?: string }
   | { kind: 'genres'; mediaType: CollectionType }
   | { kind: 'collection'; mediaType: CollectionType; genre?: string }
   | { kind: 'extensions'; tab?: 'installed' | 'available'; serviceId?: string }
-  | { kind: 'settings' | 'catalog' | 'browse' }
-) & { origin?: Point };
+  | { kind: 'settings' | 'catalog' | 'browse' };
 const hubs = HUBS;
 const ToolsSurface = nativeToolNavigation ? NativeTools! : View;
 const keyOfRoute = (route: Route) =>
@@ -125,16 +121,8 @@ export default function SkyPlayApp() {
   const { snapshot, recentItems, loading, plugins } = useCatalog(manager);
   const [routes, setRoutes] = useState<Route[]>([{ kind: 'hub', hub: 'home' }]);
   const [direction, setDirection] = useState(1);
-  const [origin, setOrigin] = useState<Point>({ x: 576, y: 240 });
-  const activationOrigin = useRef<Point | undefined>(undefined);
-  const transitionCancel = useRef<(() => void) | null>(null);
-  const contentRef = useRef<View>(null);
-  const contentBounds = useRef<TileRect>({
-    x: 0,
-    y: 0,
-    width: 1152,
-    height: 490,
-  });
+  const detailBackRef = useRef<(() => boolean) | null>(null);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [rail] = useState(() => new HubRail());
   const [searchRevision, setSearchRevision] = useState(0);
   const collectionPositions = useRef(new Map<string, HubPosition>());
@@ -185,9 +173,6 @@ export default function SkyPlayApp() {
     (tag?: number) => barDestination.current?.(tag),
     [],
   );
-  const [transition, setTransition] = useState<'panorama' | 'turnstile'>(
-    'panorama',
-  );
   const [favorites, setFavorites] = useState<Record<string, CatalogItem>>({});
   const [libraryState] = useState(createLibraryState);
   const [reduced, setReduced] = useState(false);
@@ -226,16 +211,8 @@ export default function SkyPlayApp() {
       contentDestination.current = null;
       setDownTarget(undefined);
       barRef.current?.requestTVFocus?.();
-      const source = activationOrigin.current;
-      activationOrigin.current = undefined;
       setDirection(1);
-      setTransition(
-        navigationEffect(next.kind) === 'rotate' ? 'turnstile' : 'panorama',
-      );
-      if (source) {
-        setOrigin(source);
-      }
-      setRoutes(old => [...old, { ...next, origin: source }]);
+      setRoutes(old => [...old, next]);
     },
     [setDownTarget, startupEntrance, catalogCategory],
   );
@@ -244,9 +221,7 @@ export default function SkyPlayApp() {
       closeMenuRef.current();
       return true;
     }
-    if (transitionCancel.current) {
-      playInterfaceSound('back');
-      transitionCancel.current();
+    if (detailBackRef.current?.()) {
       return true;
     }
     if (routes.length <= 1) {
@@ -266,16 +241,6 @@ export default function SkyPlayApp() {
     contentDestination.current = null;
     setDownTarget(undefined);
     barRef.current?.requestTVFocus?.();
-    const outgoing = routes[routes.length - 1];
-    const source = outgoing?.origin;
-    setTransition(
-      outgoing && navigationEffect(outgoing.kind) === 'rotate'
-        ? 'turnstile'
-        : 'panorama',
-    );
-    if (source) {
-      setOrigin(source);
-    }
     setRoutes(old => old.slice(0, -1));
     return true;
   }, [routes, setDownTarget]);
@@ -365,8 +330,6 @@ export default function SkyPlayApp() {
     }
     startupEntrance.close();
     setDirection(hubs.indexOf(next) >= hubs.indexOf(hub) ? 1 : -1);
-    transitionCancel.current?.();
-    activationOrigin.current = undefined;
     contentDestination.current = null;
     setFocusLayer(zone === 'bar' ? 'bar' : 'content');
     pendingFocus.current = {
@@ -380,7 +343,6 @@ export default function SkyPlayApp() {
       zone === 'bar' ? 'hub-bar' : rail.position(next).focusId ?? '',
       zone,
     );
-    setTransition('panorama');
     setRoutes([{ kind: 'hub', hub: next }]);
     // Keep focus on a stable native node while the old page releases its tiles.
     barRef.current?.requestTVFocus?.();
@@ -573,7 +535,6 @@ export default function SkyPlayApp() {
       : settingsButtonRef;
   const openMenu = () => {
     playInterfaceSound('select');
-    transitionCancel.current?.();
     const nav =
       route.kind === 'hub'
         ? pageNavigators.current.get(hub)?.current
@@ -659,27 +620,14 @@ export default function SkyPlayApp() {
     if (kind === 'search') openSearch();
     else push({ kind });
   };
-  const activateFromTile = (_id: string, rect?: TileRect) => {
-    const bounds = contentBounds.current;
-    activationOrigin.current = rect
-      ? {
-          x: Math.max(
-            0,
-            Math.min(
-              bounds.width / scale,
-              (rect.x + rect.width / 2 - bounds.x) / scale,
-            ),
-          ),
-          y: Math.max(
-            0,
-            Math.min(
-              bounds.height / scale,
-              (rect.y + rect.height / 2 - bounds.y) / scale,
-            ),
-          ),
-        }
-      : undefined;
-  };
+  const restoreRouteFocus = useCallback((id: string) => {
+    memory.current[activeRouteKey.current] = id;
+    pendingFocus.current = {
+      group: activeRouteKey.current,
+      zone: 'content',
+      id,
+    };
+  }, []);
   let content: React.ReactNode;
   if (route.kind === 'detail') {
     const { item } = route;
@@ -688,6 +636,10 @@ export default function SkyPlayApp() {
         item={item}
         favorite={!!favorites[item.key]}
         available={snapshot.items.some(i => i.key === item.key)}
+        modalActive={!menuOpen}
+        onSourcePickerChange={setDetailModalOpen}
+        onRestoreFocus={restoreRouteFocus}
+        backHandlerRef={detailBackRef}
         toggleFavorite={() =>
           setFavorites(old => {
             const next = { ...old };
@@ -848,8 +800,6 @@ export default function SkyPlayApp() {
               HUBS.some(value => value === activeRouteKey.current) &&
               acceptsFocus(pendingFocus.current, page, id, 'content')
             }
-            transitionCancel={transitionCancel}
-            onActivate={activateFromTile}
           >
             <View style={{ flex: 1 }}>{renderHub(page)}</View>
           </FocusScope>
@@ -926,12 +876,15 @@ export default function SkyPlayApp() {
             },
           ]}
         >
+          {route.kind === 'detail' && (
+            <DetailBackdrop key={routeKey} artwork={route.item.artwork} />
+          )}
           <FocusScope
             memory={memory}
             group={routeKey}
             initial={initial}
             direction={inputDirection}
-            enabled={!menuOpen}
+            enabled={!menuOpen && !detailModalOpen}
             nativeGeometry
             onFocus={onFocused}
             acceptFocus={allowFocus}
@@ -942,8 +895,6 @@ export default function SkyPlayApp() {
             onGeometry={
               route.kind === 'hub' ? undefined : updateContentDestination
             }
-            transitionCancel={transitionCancel}
-            onActivate={activateFromTile}
           >
             <View
               style={styles.shell}
@@ -1085,36 +1036,13 @@ export default function SkyPlayApp() {
                   }
                 />
               )}
-              <View
-                ref={contentRef}
-                style={styles.content}
-                onLayout={() =>
-                  contentRef.current?.measureInWindow(
-                    (x, y, measuredWidth, measuredHeight) => {
-                      contentBounds.current = {
-                        x,
-                        y,
-                        width: measuredWidth,
-                        height: measuredHeight,
-                      };
-                    },
-                  )
-                }
-              >
+              <View style={styles.content}>
                 {route.kind === 'hub' ? (
                   content
-                ) : transition === 'panorama' ? (
+                ) : (
                   <Panorama key={routeKey} direction={direction}>
                     {content}
                   </Panorama>
-                ) : (
-                  <Turnstile
-                    key={routeKey}
-                    direction={direction}
-                    origin={origin}
-                  >
-                    {content}
-                  </Turnstile>
                 )}
               </View>
             </View>

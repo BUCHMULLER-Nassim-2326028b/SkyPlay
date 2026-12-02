@@ -17,9 +17,9 @@ export type {
 } from './Focus';
 export {
   MotionProvider,
-  Turnstile,
   Panorama,
   MetroStagger,
   LiveTile,
+  slideEasing,
   useMotion,
 } from './Motion';

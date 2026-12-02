@@ -64,7 +64,7 @@ Une intention de focus conserve la page, la zone et la tuile attendues pendant l
 
 La destination Bas de la barre est une propriété native déclarative, effacée à chaque changement de route et mise à jour vers la dernière tuile mémorisée. Sans destination disponible, la barre retient Bas. Les tuiles sans voisin au-dessus dans leur faisceau horizontal ont un lien Haut explicite vers la barre ; Android continue à choisir les voisins à l’intérieur de la grille.
 
-La préférence native initiale est consommée au premier focus. Les mesures d’anciens nœuds et les complétions interrompues sont ignorées. Les registres sont libérés au démontage ; leurs notifications sont regroupées, les coordonnées identiques ignorées et les écritures natives dédupliquées. Les guides globaux concurrents ont été retirés. Les illustrations sont mémorisées et une transformation 3D existe uniquement pendant une rotation de départ.
+La préférence native initiale est consommée au premier focus. Les mesures d’anciens nœuds et les complétions interrompues sont ignorées. Les registres sont libérés au démontage ; leurs notifications sont regroupées, les coordonnées identiques ignorées et les écritures natives dédupliquées. Les guides globaux concurrents ont été retirés. Les illustrations sont mémorisées et aucune transformation 3D n’est appliquée lors des transitions.
 
 Les scopes applicatifs laissent la géométrie à Android : les déplacements ne remesurent pas toutes les tuiles et ne recalculent pas les voisins en JS. Les registres conservent les références nécessaires au retour exact. La destination Bas de la barre est actualisée dans son propre composant, sans relancer le rendu du dashboard entier.
 
@@ -78,7 +78,7 @@ SkyPlayFocusView anime uniquement translationY pour l'arrivée sur le thread UI 
 
 Le premier dessin attend les propriétés initiales. Une tuile autorisée pour l'arrivée est entièrement masquée, fond inclus, avant le premier frame et pendant son décalage. Son opacité monte avec la progression du slide ; elle n'est jamais montrée une première fois à sa position finale. Une tuile sans arrivée ou avec animations réduites est visible directement. Le masquage ne change ni le layout ni la capacité de focus.
 
-Seule la fiche de contenu déclenche une rotation : départ de tuile de 0 à 48° en 160 ms, puis ouverture depuis son centre mesuré de ±32° à 0° en 340 ms. Retour réutilise cette origine. La perte de focus ou Retour peut annuler le départ ; une complétion périmée ne navigue pas. Les catégories et outils utilisent un slide.
+Toutes les routes et panneaux secondaires utilisent un slide flottant non linéaire (`Easing.bezier(0.2, 0, 0.2, 1)`) avec fondu d’opacité sur le pilote natif (`useNativeDriver: true` et `renderToHardwareTextureAndroid`), sans rotation 3D. Les tuiles ouvrent la fiche immédiatement au clic ; la fiche adopte un arrière-plan pleine largeur avec voile sombre, une pile d’actions à gauche, une liste d’épisodes virtualisée pour les séries et un sélecteur de sources à la demande lorsqu’il existe plusieurs sources. Voir [ADR 0019](adr/0019-netflix-details-slide-transitions.md).
 
 La Live Tile monte son panneau normal après 4,2 secondes en 520 ms, affiche le panneau live pendant 3,4 secondes puis revient. Elle conserve sa progression lors d’une suspension, au focus ou en arrière-plan. Les aperçus inactifs suspendent leur animation. La réduction des animations conserve le panneau normal.
 

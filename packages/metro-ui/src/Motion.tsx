@@ -17,6 +17,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import {theme} from './theme';
 
 const MotionContext = createContext(true);
+/** Floating non-linear curve: gentle lift-off, long deceleration without overshoot. */
 export const slideEasing = Easing.bezier(0.2, 0, 0.2, 1);
 export const useMotion = () => useContext(MotionContext);
 export function MotionProvider({
@@ -47,14 +48,18 @@ export function MotionProvider({
   );
 }
 
-/** Native-driven pivot around a left-hand hinge, interrupted safely on unmount. */
-export function Turnstile({
+/** Screens and panels glide on the native driver with floating non-linear easing. */
+export function Panorama({
   children,
-  direction = 1,
-  origin = {x: 0, y: 240},
+  direction,
+  axis = 'x',
+  distance = 52,
+  duration = theme.motion.panorama,
 }: React.PropsWithChildren<{
-  direction?: number;
-  origin?: {x: number; y: number};
+  direction: number;
+  axis?: 'x' | 'y';
+  distance?: number;
+  duration?: number;
 }>) {
   const value = useRef(new Animated.Value(0)).current;
   const motion = useMotion();
@@ -62,56 +67,7 @@ export function Turnstile({
     value.setValue(motion ? 0 : 1);
     const animation = Animated.timing(value, {
       toValue: 1,
-      duration: theme.motion.turnstile,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    });
-    if (motion) {
-      animation.start();
-    }
-    return () => animation.stop();
-  }, [value, motion]);
-  return (
-    <Animated.View
-      style={[
-        styles.fill,
-        {
-          transformOrigin: [origin.x, origin.y, 0],
-          transform: [
-            {perspective: theme.motion.perspective},
-            {
-              rotateY: value.interpolate({
-                inputRange: [0, 1],
-                outputRange: [`${direction * -32}deg`, '0deg'],
-              }),
-            },
-            {
-              scale: value.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.94, 1],
-              }),
-            },
-          ],
-        },
-      ]}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
-/** Hubs slide into place. Screen-to-screen rotation is handled separately. */
-export function Panorama({
-  children,
-  direction,
-}: React.PropsWithChildren<{direction: number}>) {
-  const value = useRef(new Animated.Value(0)).current;
-  const motion = useMotion();
-  useEffect(() => {
-    value.setValue(motion ? 0 : 1);
-    const animation = Animated.timing(value, {
-      toValue: 1,
-      duration: theme.motion.panorama,
+      duration,
       easing: slideEasing,
       useNativeDriver: true,
     });
@@ -119,21 +75,23 @@ export function Panorama({
       animation.start();
     }
     return () => animation.stop();
-  }, [value, motion]);
+  }, [value, motion, duration]);
+  const offset = value.interpolate({
+    inputRange: [0, 1],
+    outputRange: [direction * distance, 0],
+  });
   return (
     <View style={styles.fill}>
       <Animated.View
+        renderToHardwareTextureAndroid
         style={[
           styles.fill,
           {
-            transform: [
-              {
-                translateX: value.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [direction * 64, 0],
-                }),
-              },
-            ],
+            opacity: value.interpolate({
+              inputRange: [0, 0.45, 1],
+              outputRange: [0, 0.88, 1],
+            }),
+            transform: [axis === 'y' ? {translateY: offset} : {translateX: offset}],
           },
         ]}
       >

@@ -1,8 +1,17 @@
-﻿import React from 'react';
+import React from 'react';
 import Renderer, {act} from 'react-test-renderer';
 import type {ReactTestRenderer} from 'react-test-renderer';
-import {Animated, AppState} from 'react-native';
-import {FocusScope, HubPanorama, LiveTile, MetroTile} from '@skyplay/metro-ui';
+import {Animated, AppState, Easing} from 'react-native';
+import {
+  FocusScope,
+  HubPanorama,
+  LiveTile,
+  MetroTile,
+  MotionProvider,
+  Panorama,
+  slideEasing,
+  theme,
+} from '@skyplay/metro-ui';
 import type {FocusNavigator} from '@skyplay/metro-ui';
 
 describe('Metro animation lifecycle', () => {
@@ -62,9 +71,9 @@ describe('Metro animation lifecycle', () => {
     measures.forEach((measure) => expect(measure).not.toHaveBeenCalled());
     expect(navigator.current?.request('tile-1')).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
-    // Rotation origin is measured only when the user actually presses a tile.
-    await act(async () => tile(1).props.onPressIn());
-    expect(measures[1]).toHaveBeenCalledTimes(1);
+    // Pressing a tile navigates immediately without measuring a 3D rotation origin.
+    await act(async () => tile(1).props.onPress());
+    measures.forEach((measure) => expect(measure).not.toHaveBeenCalled());
   });
   test('a short outline fade cannot hide a tile that regained focus', async () => {
     const fades: Array<{
@@ -268,20 +277,9 @@ describe('Metro animation lifecycle', () => {
     tree = undefined;
     jest.useRealTimers();
   });
-  test('a cancelled tile rotation cannot navigate or commit a late completion', async () => {
-    const completions: Array<(result: {finished: boolean}) => void> = [];
-    const stop = jest.fn();
-    jest.spyOn(Animated, 'parallel').mockImplementation(() => ({
-      start: (callback) => {
-        if (callback) {
-          completions.push(callback);
-        }
-      },
-      stop,
-      reset: jest.fn(),
-    }));
+  test('content tiles activate immediately without a blocking 3D flip', async () => {
+    const parallel = jest.spyOn(Animated, 'parallel');
     const navigate = jest.fn();
-    const transitionCancel: {current: (() => void) | null} = {current: null};
     await act(async () => {
       tree = Renderer.create(
         <FocusScope
@@ -289,7 +287,6 @@ describe('Metro animation lifecycle', () => {
           group="home"
           initial="tile"
           direction={{current: 'right'}}
-          transitionCancel={transitionCancel}
         >
           <MetroTile id="tile" label="Open" intent="content" onPress={navigate}>
             content
@@ -297,29 +294,36 @@ describe('Metro animation lifecycle', () => {
         </FocusScope>,
       );
     });
-    const tile = () =>
-      tree!.root.findAll(
-        (node) =>
-          node.props.testID === 'tile' &&
-          typeof node.props.onPress === 'function',
-      )[0]!;
+    const tile = tree!.root.findAll(
+      (node) =>
+        node.props?.testID === 'tile' && typeof node.props?.onPress === 'function',
+    )[0]!;
     await act(async () => {
-      tile().props.onPress();
-      tile().props.onPress();
+      tile.props.onPress();
     });
-    expect(completions).toHaveLength(1);
-    expect(navigate).not.toHaveBeenCalled();
-    await act(async () => {
-      transitionCancel.current?.();
-      completions[0]?.({finished: true});
-    });
-    expect(stop).toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-    await act(async () => {
-      tile().props.onPress();
-      completions[1]?.({finished: true});
-    });
+    expect(parallel).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(transitionCancel.current).toBeNull();
+  });
+  test('Panorama slides use floating non-linear easing with native driver', async () => {
+    jest.spyOn(Easing, 'bezier');
+    const timing = jest.spyOn(Animated, 'timing');
+    await act(async () => {
+      tree = Renderer.create(
+        <MotionProvider reduced={false}>
+          <Panorama direction={1} axis="y" distance={32}>
+            panel
+          </Panorama>
+        </MotionProvider>,
+      );
+    });
+    expect(timing).toHaveBeenCalledWith(
+      expect.any(Animated.Value),
+      expect.objectContaining({
+        toValue: 1,
+        duration: theme.motion.panorama,
+        easing: slideEasing,
+        useNativeDriver: true,
+      }),
+    );
   });
 });

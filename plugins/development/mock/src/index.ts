@@ -35,6 +35,44 @@ const items: Media[] = [
     description:
       'Aux confins du système solaire, un équipage intercepte un signal qui ne devrait pas exister. Une exploration de nos origines, et de ce qui nous attend au-delà des étoiles.',
     sources,
+    episodes: [
+      {
+        id: 'orbital-s01e01',
+        season: 1,
+        number: 1,
+        title: 'L’orbite silencieuse',
+        durationMinutes: 46,
+        description:
+          'Première approche de la station dérivante au-delà de Jupiter.',
+      },
+      {
+        id: 'orbital-s01e02',
+        season: 1,
+        number: 2,
+        title: 'Chambre d’écho',
+        durationMinutes: 44,
+        description:
+          'Les capteurs captent une fréquence régulière enfouie sous les interférences solaires.',
+      },
+      {
+        id: 'orbital-s01e03',
+        season: 1,
+        number: 3,
+        title: 'Le signal',
+        durationMinutes: 48,
+        description:
+          'L’équipage déchiffre la première séquence et débat de la marche à suivre.',
+      },
+      {
+        id: 'orbital-s01e04',
+        season: 1,
+        number: 4,
+        title: 'Horizon lointain',
+        durationMinutes: 51,
+        description:
+          'La trajectoire mène vers un objet non répertorié en bordure du système.',
+      },
+    ],
   },
   {
     id: 'les-heures-bleues',
@@ -72,6 +110,35 @@ const items: Media[] = [
     description:
       'Une immersion dans les dernières forêts primaires. Découvrez les équilibres invisibles qui relient chaque être vivant.',
     sources: [sources[0]!],
+    episodes: [
+      {
+        id: 'canopee-s01e01',
+        season: 1,
+        number: 1,
+        title: 'Un monde vivant',
+        durationMinutes: 52,
+        description:
+          'Du sol humide aux cimes baignées de brume, chaque strate abrite un écosystème complet.',
+      },
+      {
+        id: 'canopee-s01e02',
+        season: 1,
+        number: 2,
+        title: 'Les routes d’eau',
+        durationMinutes: 49,
+        description:
+          'Comment les rivières forestières nourrissent l’ensemble du bassin à la saison des pluies.',
+      },
+      {
+        id: 'canopee-s01e03',
+        season: 1,
+        number: 3,
+        title: 'Mémoire des arbres',
+        durationMinutes: 54,
+        description:
+          'À la découverte des réseaux souterrains qui relient les géants centenaires.',
+      },
+    ],
   },
   {
     id: 'neon-district',
@@ -85,6 +152,35 @@ const items: Media[] = [
     description:
       'Dans une ville où les souvenirs s’échangent comme une monnaie, une jeune détective découvre que les siens ont disparu.',
     sources,
+    episodes: [
+      {
+        id: 'neon-s01e01',
+        season: 1,
+        number: 1,
+        title: 'Minuit',
+        durationMinutes: 42,
+        description:
+          'Un échange tourne mal dans le secteur bas et efface douze heures de mémoire.',
+      },
+      {
+        id: 'neon-s01e02',
+        season: 1,
+        number: 2,
+        title: 'Monnaie froide',
+        durationMinutes: 41,
+        description:
+          'Remonter la trace du courtier mène aux archives noyées du métro.',
+      },
+      {
+        id: 'neon-s01e03',
+        season: 1,
+        number: 3,
+        title: 'Reflets',
+        durationMinutes: 43,
+        description:
+          'Deux souvenirs identiques apparaissent sur le marché noir le même soir.',
+      },
+    ],
   },
   {
     id: 'voyage-lunaire',
@@ -152,6 +248,16 @@ export class MockPlugin implements CatalogPlugin, LiveTVPlugin {
       ...item,
       genres: [...item.genres],
       sources: item.sources.map((source) => ({...source})),
+      ...(item.episodes
+        ? {
+            episodes: item.episodes.map((episode) => ({
+              ...episode,
+              ...(episode.sources
+                ? {sources: episode.sources.map((source) => ({...source}))}
+                : {}),
+            })),
+          }
+        : {}),
     }));
   }
   async getChannels(context: RequestContext) {

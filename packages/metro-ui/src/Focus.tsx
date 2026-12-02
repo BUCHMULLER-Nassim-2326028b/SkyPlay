@@ -1,4 +1,4 @@
-﻿import React, {
+import React, {
   createContext,
   useContext,
   useEffect,
@@ -234,8 +234,7 @@ type ScopeProps = {
   direction: React.RefObject<string>;
   onFocus?: (id: string) => void;
   acceptFocus?: (id: string) => boolean;
-  onActivate?: (id: string, rect?: TileRect) => void;
-  transitionCancel?: {current: (() => void) | null};
+  onActivate?: (id: string) => void;
   rail?: boolean;
   autoRestore?: boolean;
   interaction?: React.RefObject<number>;
@@ -346,7 +345,6 @@ export function MetroTile({
     ? 'tool'
     : 'action',
   focusable = true,
-  intent = 'command',
   rememberFocus = true,
   registerFocus = rememberFocus,
   focusRef,
@@ -356,11 +354,7 @@ export function MetroTile({
   const motion = useMotion();
   const localRef = useRef<Target>(null);
   const nativeRef = focusRef ?? localRef;
-  const rect = useRef<TileRect | undefined>(undefined);
-  const activation = useRef<{cancel: () => void} | null>(null);
   const [focused, setFocused] = useState(false);
-  const [turning, setTurning] = useState(false);
-  const exitRotation = useRef(new Animated.Value(0)).current;
   const focusScale = useRef(new Animated.Value(1)).current;
   const outlineOpacity = useRef(new Animated.Value(0)).current;
   const outlineShown = useRef(false);
@@ -443,72 +437,29 @@ export function MetroTile({
       (scope.memory.current[scope.group] ?? scope.initial) === id,
   );
   const registry = scope?.registry;
-  const measure = (updateGeometry = false) =>
+  const measure = (updateGeometry = false) => {
+    if (!registerFocus || !updateGeometry || scope?.nativeGeometry) {
+      return;
+    }
     nativeRef.current?.measureInWindow((x, y, width, height) => {
-      if (width <= 0 || height <= 0) {
-        return;
-      }
-      rect.current = {x, y, width, height};
-      if (registerFocus && updateGeometry) {
-        registry?.update(id, rect.current);
+      if (width > 0 && height > 0) {
+        registry?.update(id, {x, y, width, height});
       }
     });
+  };
   useEffect(() => {
     const node = nativeRef.current;
     if (node && registerFocus && scope?.enabled !== false) {
       return registry?.register(id, node, rememberFocus);
     }
   }, [id, nativeRef, registry, rememberFocus, registerFocus, scope?.enabled]);
-  useEffect(() => () => activation.current?.cancel(), []);
   const activate = () => {
-    if (scope?.enabled === false || activation.current) {
+    if (scope?.enabled === false) {
       return;
     }
     if (sound) playInterfaceSound(sound);
-    const rotates = intent === 'content';
-    if (rotates) measure();
-    const commit = () => {
-      scope?.onActivate?.(id, rotates ? rect.current : undefined);
-      onPress();
-    };
-    if (!rotates || !motion) {
-      commit();
-      return;
-    }
-    const exit = Animated.parallel([
-      Animated.timing(exitRotation, {
-        toValue: 48,
-        duration: 160,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]);
-    setTurning(true);
-    let cancelled = false;
-    const clear = () => {
-      if (scope?.transitionCancel?.current === cancel) {
-        scope.transitionCancel.current = null;
-      }
-      activation.current = null;
-      setTurning(false);
-    };
-    const cancel = () => {
-      cancelled = true;
-      clear();
-      exit.stop();
-      exitRotation.setValue(0);
-    };
-    activation.current = {cancel};
-    if (scope?.transitionCancel) {
-      scope.transitionCancel.current = cancel;
-    }
-    exit.start(({finished}) => {
-      if (!finished || cancelled) {
-        return;
-      }
-      clear();
-      commit();
-    });
+    scope?.onActivate?.(id);
+    onPress();
   };
   return (
     <Surface
@@ -537,20 +488,7 @@ export function MetroTile({
         style,
         {
           ...(nativeFeedback ? {} : {zIndex: tileFocused ? 100 : 0}),
-          transform: [
-            ...(nativeFeedback ? [] : [{scale: focusScale}]),
-            ...(turning
-              ? [
-                  {perspective: theme.motion.perspective},
-                  {
-                    rotateY: exitRotation.interpolate({
-                      inputRange: [0, 90],
-                      outputRange: ['0deg', '90deg'],
-                    }),
-                  },
-                ]
-              : []),
-          ],
+          ...(nativeFeedback ? {} : {transform: [{scale: focusScale}]}),
         },
       ]}
     >
@@ -592,11 +530,9 @@ export function MetroTile({
           onFocused?.();
         }}
         onBlur={() => {
-          activation.current?.cancel();
           if (!nativeFeedback) setFocused(false);
           onBlurred?.();
         }}
-        onPressIn={intent === 'content' ? () => measure() : undefined}
         onPress={activate}
         style={[
           styles.pressable,
