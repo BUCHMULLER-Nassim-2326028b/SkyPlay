@@ -28,6 +28,7 @@ export function ScreenHeader({
       <View style={styles.identity}>
         <MetroTile
           id="header-back"
+          sound={false}
           variant="text"
           rememberFocus={false}
           registerFocus
@@ -63,6 +64,7 @@ export function ScreenHeader({
         )}
         <MetroTile
           id="header-menu"
+          sound={false}
           focusRef={menuRef}
           variant="text"
           rememberFocus={false}

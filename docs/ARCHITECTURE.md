@@ -2,9 +2,17 @@
 
 ## Répartition React et Kotlin
 
+`InterfaceAudio` précharge les sept ressources brutes avec SoundPool et suit le cycle de vie de l’activité. Les déplacements de catégorie natifs jouent leur direction ; les autres déplacements réels au D-pad jouent Select B. La première révélation animée déclenche Welcome une seule fois. Le module optionnel `SkyPlayInterfaceAudio` sert aux activations et retours React : `MetroTile` distingue Select Xbox One pour les tuiles et Select A pour les commandes, avec exclusion des gestionnaires de Back ou d’ouverture du panneau. Le thème et les Pressable désactivent les sons Android uniquement dans cette application. Voir [ADR 0017](adr/0017-interface-audio.md).
+
+Les compositions d’accueil et d’Explorer utilisent `TileLayer`. Sous Fabric, son conteneur natif dessine la branche focalisée en dernier, sans changer l’ordre de montage ni repasser par un rendu JS au déplacement. Le cadre et le grow suivent la surface native existante. Voir [ADR 0018](adr/0018-native-tile-drawing-order.md).
+
+`SilentSoundPackage` remplace le module standard `SoundManager` de React Native par une implémentation silencieuse du même spec, avec remplacement explicitement déclaré dans ses métadonnées TurboModule. `DefaultSoundGuard` neutralise les effets de toutes les vues aux layouts et la chaîne des ancêtres lors des touches et du focus. Les effets SkyPlay restent dans leur propre module SoundPool ; les réglages audio de Google TV et des autres applications restent intacts. Voir ADR 0017.
+
 Les écrans et le domaine restent en React/TypeScript. Kotlin prend en charge les interactions immédiates : caméra du rail, cadre des tuiles, aplats des commandes, flèches de catégorie et parcours des trois outils de l'en-tête. `SkyPlayToolsView` exclut ses descendants de la recherche spatiale tant que le focus réel n'est ni dans la barre ni dans les outils ; une restauration explicite reste possible. L'accès ne dépend plus d'un aller-retour via `focusLayer`. Le nouveau composant nécessite un APK reconstruit, qui n'a pas encore été compilé. Voir [ADR 0010](adr/0010-native-command-feedback.md).
 
 ## Fiches et navigation globale
+
+L’accueil affiche les six premières œuvres du catalogue actif une seule fois, avec la silhouette Metro conservée et une carte contextuelle de programme à la place des raccourcis. Le choix n’est pas présenté comme un moteur de recommandation personnalisé. Cette carte ouvre `guide` avec `channelKey`, prioritaire sur la mémoire d’une précédente visite du guide. Les cartes sans donnée sont omises. Voir [ADR 0016](adr/0016-content-first-home.md).
 
 Le rail comporte Accueil, TV, Explorer et Bibliothèque. Explorer conserve une composition visuelle Metro : reprise de démonstration, services, catalogue et nouveaux ajouts. La route `catalog` porte un rail secondaire Films / Séries / Services vidéo. Les deux premiers groupes conservent leur composition à l’affiche, avec boutons Genres, Recherche et Nouveautés. La route `genres` présente le menu illustré des genres ; une route `collection` propre au type et au genre affiche ensuite les œuvres. La route `browse` sert uniquement à rechercher dans Films et Séries ensemble. Chaque niveau possède sa mémoire de focus et de défilement. Voir [ADR 0013](adr/0013-catalog-collections-search-services.md).
 

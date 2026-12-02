@@ -4,13 +4,9 @@ import type { GridPlacement } from '@skyplay/metro-ui';
 export const homeGrid = createTileGrid(1104, 7, 3, 8);
 export const homePlacements = {
   hero: { column: 0, row: 0, columnSpan: 4, rowSpan: 2 },
-  live: { column: 4, row: 0 },
-  extensions: { column: 4, row: 1 },
-  movies: { column: 0, row: 2 },
-  series: { column: 1, row: 2 },
-  guide: { column: 2, row: 2 },
-  explore: { column: 3, row: 2 },
-  search: { column: 4, row: 2 },
+  pick0: { column: 4, row: 0 },
+  pick1: { column: 4, row: 1 },
+  program: { column: 0, row: 2, columnSpan: 5 },
   highlight0: { column: 5, row: 0, columnSpan: 2 },
   highlight1: { column: 5, row: 1, columnSpan: 2 },
   highlight2: { column: 5, row: 2, columnSpan: 2 },

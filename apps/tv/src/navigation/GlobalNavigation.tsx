@@ -32,6 +32,7 @@ export function GlobalNavigation({
       accessibilityViewIsModal
     >
       <Pressable
+        android_disableSound
         testID="navigation-backdrop"
         focusable={false}
         accessible={false}
@@ -70,6 +71,7 @@ export function GlobalNavigation({
                 <Copy style={styles.title}>{fr.navigation}</Copy>
                 <MetroTile
                   id="navigation-close"
+                  sound={false}
                   label={fr.closeNavigation}
                   variant="control"
                   onPress={close}

@@ -55,6 +55,8 @@ export const fr = {
   back: 'Retour',
   homeTitle: 'votre soirée commence ici',
   homeSubtitle: 'Un seul endroit. Tous vos divertissements.',
+  homeOnNow: 'en ce moment · démo',
+  homeUpNext: 'ensuite · démo',
   discover: 'À découvrir',
   resume: 'À VOUS DE JOUER',
   explore: 'Explorer les contenus',

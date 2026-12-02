@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import type {StyleProp, ViewStyle} from 'react-native';
 import {theme} from './theme';
+import {playInterfaceSound} from './InterfaceAudio';
 import {useMotion} from './Motion';
 import {hasHorizontalNeighbor, hasNeighborAbove} from './FocusGeometry';
 import type {FocusDirection, FocusRect} from './FocusGeometry';
@@ -327,6 +328,7 @@ export type MetroTileProps = React.PropsWithChildren<{
   rememberFocus?: boolean;
   registerFocus?: boolean;
   focusRef?: React.RefObject<Target | null>;
+  sound?: 'select' | 'tile-select' | false;
 }>;
 export function MetroTile({
   id,
@@ -348,6 +350,7 @@ export function MetroTile({
   rememberFocus = true,
   registerFocus = rememberFocus,
   focusRef,
+  sound = variant === 'tile' ? 'tile-select' : 'select',
 }: MetroTileProps) {
   const scope = useContext(FocusContext);
   const motion = useMotion();
@@ -461,6 +464,7 @@ export function MetroTile({
     if (scope?.enabled === false || activation.current) {
       return;
     }
+    if (sound) playInterfaceSound(sound);
     const rotates = intent === 'content';
     if (rotates) measure();
     const commit = () => {
@@ -551,6 +555,7 @@ export function MetroTile({
       ]}
     >
       <Pressable
+        android_disableSound
         ref={nativeRef}
         testID={id}
         nativeID={

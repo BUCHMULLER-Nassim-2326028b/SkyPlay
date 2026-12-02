@@ -7,16 +7,18 @@ Cette livraison implémente la **première tranche verticale** du master prompt,
 ## Fonctionnalités présentes
 
 - Quatre catégories : Accueil, TV, Explorer et Bibliothèque. Explorer reste une page Metro visuelle avec reprise de démonstration, services, catalogue et nouveaux ajouts.
+- Accueil centré sur six œuvres distinctes au maximum et une carte du programme en cours, sans raccourcis répétant les catégories ; la disposition Metro est conservée. Voir [ADR 0016](docs/adr/0016-content-first-home.md).
 - Catalogue avec rail Films / Séries / Services vidéo, pages à l’affiche et entrée Nouveautés. Le bouton Genres ouvre un menu illustré dédié, puis une liste horizontale d’affiches verticales, avec restauration de la sélection au retour. Recherche unifiée séparée, sans panneau de genres. Voir [ADR 0013](docs/adr/0013-catalog-collections-search-services.md).
 - Bibliothèque dédiée aux favoris : grille d’affiches, filtres Tout / Films / Séries, état vide unique et conservation des titres dont le service est désactivé. Voir [ADR 0014](docs/adr/0014-library-favorites.md).
 - Fond anthracite uni, tuiles aux couleurs Metro, angles droits et illustrations originales réservées aux contenus. Aucun footer.
+- Sept sons d’interface fournis par l’utilisateur : Welcome à l’apparition initiale, Select B aux déplacements, Select Xbox One aux validations de tuiles, Select A aux commandes, catégories gauche/droite et retour. MP3 embarqués et préchargés par SoundPool, clics Android désactivés dans l’application. Nécessite un nouvel APK ; aucune écoute sur TV n’est encore validée. Voir [ADR 0017](docs/adr/0017-interface-audio.md).
 - Accent bleu et en-tête Jost avec icônes ; sélection des commandes et parcours des outils en Kotlin, écrans et logique applicative en React. Ces derniers changements natifs restent à compiler et à vérifier sur appareil ; les APK existants ne les contiennent pas encore. Voir [ADR 0010](docs/adr/0010-native-command-feedback.md).
 - Navigation spatiale native, focus visible, mémorisation par écran et restauration au retour d’une fiche.
 - Sélection Xbox One avec cadre blanc à fondu court et grow de 1,5 %, typographie Jost embarquée. Rail natif continu : toutes les catégories restent présentes, la télécommande déplace le curseur et la caméra cadre le groupe courant. La navigation verticale est bornée aux vraies tuiles. Rotation réservée aux fiches, Live Tiles à glissement vertical et réduction des animations dans les paramètres.
 - Recherche locale par titre ou genre avec clavier TV intégré à gauche, filtres Tout / Films / Séries au-dessus des suggestions, et requête non sélectionnable au-dessus des affiches à droite. Le catalogue est toujours affiché de A à Z, réduit par le type et le texte saisi. La capture physique sans champ utilise un nouveau composant Kotlin, à compiler dans le prochain APK. Les animes sont classés dans Films ou Séries. Voir [ADR 0015](docs/adr/0015-integrated-tv-search.md).
 - Fiches génériques, sélection de plusieurs sources fictives et action de lecture signalant son état de démonstration.
 - Fiches autonomes sans barre du dashboard ; panneau Navigation global via bouton ou touche Menu, avec restauration exacte du focus. Le voile de sélection automatique Android est désactivé ; le cadre Metro reste visible.
-- Direct et programme TV de démonstration. La tuile « Reprendre » est un aperçu visuel sans progression de lecture réelle.
+- Direct et programme TV de démonstration. Explorer conserve un aperçu « Reprendre » sans progression réelle ; l’accueil affiche « À découvrir ».
 - Gestionnaire d’extensions : Mes services / À ajouter, informations, permissions, ajout de services intégrés, activation, désactivation et nouvelle tentative après erreur. Aucun téléchargement distant.
 - SDK TypeScript indépendant de React Native, validation Zod, annulation, délais et isolation des erreurs.
 

@@ -1,5 +1,7 @@
 package com.skyplay.navigation
 
+import com.skyplay.audio.InterfaceAudio
+
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -150,6 +152,7 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
         val index = groups.indexOf(activeGroup)
         val next = index + if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
         if (index >= 0 && next in groups.indices) {
+          InterfaceAudio.play(if (next > index) "page-right" else "page-left")
           activeGroup = groups[next]
           revision++
           paintLabels(true)

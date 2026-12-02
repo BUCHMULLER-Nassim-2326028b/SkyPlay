@@ -6,7 +6,13 @@ import {
   View,
   useTVEventHandler,
 } from 'react-native';
-import { HubPanorama, MetroIcon, MetroTile, theme } from '@skyplay/metro-ui';
+import {
+  HubPanorama,
+  MetroIcon,
+  MetroTile,
+  theme,
+  playCategorySound,
+} from '@skyplay/metro-ui';
 import type {
   FocusMemory,
   FocusNavigator,
@@ -119,7 +125,13 @@ export function CatalogHubScreen({
     const step =
       event.eventType === 'right' ? 1 : event.eventType === 'left' ? -1 : 0;
     const next = CATALOG_PAGES[CATALOG_PAGES.indexOf(active) + step];
-    if (step && next) frame(next);
+    if (step && next) {
+      playCategorySound(
+        CATALOG_PAGES.indexOf(active),
+        CATALOG_PAGES.indexOf(next),
+      );
+      frame(next);
+    }
   });
   const focused = (page: CatalogCategory, id: string) => {
     barFocused.current = false;

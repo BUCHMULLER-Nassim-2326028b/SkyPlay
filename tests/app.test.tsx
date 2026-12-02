@@ -57,6 +57,26 @@ describe('TV application flows under native Jest mocks', () => {
     await settle();
     await act(async () => pressable(tree, 'hero')?.props.onFocus());
   }
+  async function openServices() {
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () =>
+      pressable(tree, 'global-nav-services').props.onPress(),
+    );
+  }
+  async function openCatalogPage(category: 'movies' | 'series' | 'services') {
+    await act(async () => pressable(tree, 'nav-explore').props.onPress());
+    await act(async () => pressable(tree, 'explore-catalog').props.onPress());
+    const bar = tree.root.findAll(
+      (node) =>
+        node.props.testID === 'catalog-bar' &&
+        node.props.onFocus &&
+        node.props.accessibilityValue,
+    )[0]!;
+    await act(async () => bar.props.onFocus());
+    await act(async () =>
+      pressable(tree, `nav-catalog-${category}`).props.onPress(),
+    );
+  }
   test('toolbar controls are natively unreachable from tiles and enabled only through the bar', async () => {
     await renderApp();
     const bar = () =>
@@ -71,6 +91,55 @@ describe('TV application flows under native Jest mocks', () => {
     expect(pressable(tree, 'header-search').props.focusable).toBe(false);
     await act(async () => pressable(tree, 'header-search').props.onFocus());
     expect(pressable(tree, 'header-settings').props.focusable).toBe(false);
+  });
+  test('opening content, returning, opening the menu and dismissing it each emit one semantic sound', async () => {
+    const previous = Native.NativeModules.SkyPlayInterfaceAudio;
+    const play = jest.fn();
+    Native.NativeModules.SkyPlayInterfaceAudio = {play};
+    try {
+      await renderApp();
+      expect(play).not.toHaveBeenCalled();
+      await act(async () => pressable(tree, 'hero').props.onPress());
+      expect(play.mock.calls).toEqual([['tile-select']]);
+      play.mockClear();
+      await act(async () => pressable(tree, 'header-back').props.onPress());
+      expect(play.mock.calls).toEqual([['back']]);
+      play.mockClear();
+      await act(async () => pressable(tree, 'header-menu').props.onPress());
+      expect(play.mock.calls).toEqual([['select']]);
+      play.mockClear();
+      await act(async () =>
+        pressable(tree, 'navigation-close').props.onPress(),
+      );
+      expect(play.mock.calls).toEqual([['back']]);
+      play.mockClear();
+      await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
+      await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
+      expect(play.mock.calls).toEqual([['select'], ['back']]);
+      await act(async () => pressable(tree, 'header-search').props.onPress());
+      await act(async () => pressable(tree, 'explore-search').props.onFocus());
+      play.mockClear();
+      await act(async () =>
+        DeviceEventEmitter.emit('skyplaySearchKey', {
+          kind: 'insert',
+          text: 'n',
+        }),
+      );
+      expect(play.mock.calls).toEqual([['select']]);
+      await act(async () => pressable(tree, 'explore-search').props.onFocus());
+      play.mockClear();
+      await act(async () => {
+        DeviceEventEmitter.emit('skyplayToggleNavigation');
+        DeviceEventEmitter.emit('skyplaySearchKey', {
+          kind: 'insert',
+          text: 'ignored',
+        });
+      });
+      expect(play.mock.calls).toEqual([['select']]);
+      expect(query()).toBe('n');
+    } finally {
+      Native.NativeModules.SkyPlayInterfaceAudio = previous;
+    }
   });
   test('empty library has a real destination and its action opens the catalog', async () => {
     await renderApp();
@@ -427,7 +496,7 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('series menu opens its new releases and services preserve the secondary category', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'home-series').props.onPress());
+    await openCatalogPage('series');
     await act(async () =>
       pressable(tree, 'catalog-series-new').props.onFocus(),
     );
@@ -529,7 +598,8 @@ describe('TV application flows under native Jest mocks', () => {
     jest.spyOn(Native, 'findNodeHandle').mockReturnValue(42);
     await renderApp();
     await act(async () => pressable(tree, 'hero').props.onFocus());
-    await act(async () => pressable(tree, 'home-live').props.onPress());
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-live').props.onPress());
     const scope = () =>
       tree.root.findAll(
         (node) => node.props.group === 'live' && node.props.navigatorRef,
@@ -679,29 +749,73 @@ describe('TV application flows under native Jest mocks', () => {
     );
     expect(pressable(tree, 'detail-primary').props.focusable).toBe(true);
   });
-  test('Xbox-style dashboard shortcuts open their corresponding screens', async () => {
+  test('home keeps its composition with distinct content and one contextual program instead of category shortcuts', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'home-movies').props.onPress());
-    expect(pressable(tree, 'catalog-movies-new')).toBeDefined();
-    expect(pressable(tree, 'catalog-series-new')).toBeUndefined();
-    await act(async () => pressable(tree, 'header-back').props.onPress());
-    await act(async () => pressable(tree, 'home-series').props.onPress());
-    expect(pressable(tree, 'catalog-series-new')).toBeDefined();
-    await act(async () => pressable(tree, 'header-back').props.onPress());
-    await act(async () => pressable(tree, 'home-explore').props.onPress());
-    expect(pressable(tree, 'explore-catalog')).toBeDefined();
-    await act(async () => pressable(tree, 'nav-home').props.onPress());
-    await act(async () => pressable(tree, 'home-search').props.onPress());
-    expect(
-      tree.root.findAll((node) => node.props.testID === 'search-query').length,
-    ).toBeGreaterThan(0);
-    await act(async () => pressable(tree, 'header-menu').props.onPress());
-    await act(async () =>
-      pressable(tree, 'global-nav-library').props.onPress(),
+    for (const id of [
+      'home-movies',
+      'home-series',
+      'home-guide',
+      'home-explore',
+      'home-search',
+      'home-extensions',
+      'home-live',
+    ]) {
+      expect(pressable(tree, id)).toBeUndefined();
+    }
+    for (const id of [
+      'les-heures-bleues',
+      'dune-silencieuse',
+      'sous-la-canopee',
+      'neon-district',
+      'voyage-lunaire',
+    ]) {
+      expect(pressable(tree, `org.skyplay.mock.default/${id}`)).toBeDefined();
+    }
+    expect(pressable(tree, 'hero').props.accessibilityLabel).toContain(
+      fr.discover,
     );
-    expect(
-      pressable(tree, 'nav-library').props.accessibilityState.selected,
-    ).toBe(true);
+    expect(pressable(tree, 'home-program').props.accessibilityLabel).toContain(
+      'Les mondes cachés',
+    );
+    await act(async () => pressable(tree, 'home-program').props.onFocus());
+    await act(async () => pressable(tree, 'home-program').props.onPress());
+    const guide = tree.root.findAll(
+      (node) => node.props.group === 'guide' && node.props.navigatorRef,
+    )[0]!;
+    expect(guide.props.initial).toBe('org.skyplay.mock.default/explore');
+    await act(async () =>
+      pressable(tree, 'org.skyplay.mock.default/explore').props.onFocus(),
+    );
+    await act(async () =>
+      pressable(tree, 'org.skyplay.mock.default/cinema').props.onFocus(),
+    );
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    const home = tree.root.findAll(
+      (node) => node.props.group === 'home' && node.props.navigatorRef,
+    )[0]!;
+    expect(home.props.memory.current.home).toBe('home-program');
+    await act(async () => pressable(tree, 'home-program').props.onFocus());
+    await act(async () => pressable(tree, 'home-program').props.onPress());
+    const reopened = tree.root.findAll(
+      (node) => node.props.group === 'guide' && node.props.navigatorRef,
+    )[0]!;
+    const request = jest
+      .spyOn(reopened.props.navigatorRef.current, 'request')
+      .mockReturnValue(true);
+    await act(async () => reopened.props.onGeometry());
+    expect(request).toHaveBeenCalledWith('org.skyplay.mock.default/explore');
+    request.mockRestore();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    await act(async () => pressable(tree, 'home-program').props.onFocus());
+    await act(async () =>
+      pressable(tree, 'org.skyplay.mock.default/neon-district').props.onFocus(),
+    );
+    await act(async () =>
+      pressable(tree, 'org.skyplay.mock.default/neon-district').props.onPress(),
+    );
+    expect(pressable(tree, 'detail-primary')).toBeDefined();
+    await act(async () => pressable(tree, 'header-back').props.onPress());
+    expect(tree.root.findByType(HubPanorama).props.active).toBe('home');
   });
   test('the bar is a single focus target and preserves content memory', async () => {
     await renderApp();
@@ -806,7 +920,7 @@ describe('TV application flows under native Jest mocks', () => {
       (node) => node.props.group === 'home' && node.props.memory?.current,
     )[0]!;
     expect(restored.props.memory.current.home).toBe('hero');
-    await act(async () => pressable(tree, 'home-extensions').props.onPress());
+    await openServices();
     await act(async () =>
       pressable(tree, 'toggle-org.skyplay.mock.default').props.onPress(),
     );
@@ -830,7 +944,7 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('disabling and reenabling the extension removes and restores the catalog', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'home-extensions').props.onPress());
+    await openServices();
     await act(async () =>
       pressable(tree, 'toggle-org.skyplay.mock.default').props.onPress(),
     );

@@ -2,11 +2,15 @@
 
 `metro-ui` reste indépendant du domaine média.
 
+Les sept sons utilisateur sont embarqués sans conversion : Welcome lors de la première apparition animée, Select B sur les déplacements réels au D-pad, Select Xbox One pour valider une tuile, Select A pour boutons et clavier, Page Left/Right pour changer de catégorie et Back pour revenir. Une restauration de focus ou un appui sans déplacement ne joue pas Select B. Un seul flux préchargé joue à la fois, sans file d’attente d’appuis. Les clics Android sont désactivés dans les vues de l’application ; aucun réglage sonore global n’est changé. Les commandes de retour et d’ouverture du panneau excluent le son automatique pour ne pas jouer deux sons. Voir ADR 0017.
+
+La désactivation couvre aussi le module natif `SoundManager` standard de React Native et les conteneurs intermédiaires, pas uniquement les boutons. Les nouvelles vues et les vues recyclées sont traitées après layout ; les touches neutralisent les effets de leur chemin jusqu’à la fenêtre. Cette garde ne coupe pas SoundPool et ne change aucun volume système.
+
 ## Composition
 
-Fond anthracite uni #191919, angles droits et palette Metro centralisée dans le thème. Aucun footer ni fond illustré. La tuile profil est supprimée. L’accueil reprend la composition Xbox One : grande tuile de reprise, Direct et Extensions à sa droite, cinq raccourcis en dessous et trois recommandations.
+Fond anthracite uni #191919, angles droits et palette Metro centralisée dans le thème. Aucun footer ni fond illustré. La tuile profil est supprimée. L’accueil garde sa composition Xbox One : grande œuvre à découvrir, deux petites œuvres à sa droite, trois cartes dans la colonne extérieure et une grande carte de programme en dessous. Les raccourcis de catégories et de services sont retirés. Voir ADR 0016.
 
-La grille fait 7 colonnes et 3 rangées sur 1104 unités dans le canvas 1280 × 720. Le module carré mesure `(1104 - 6 × 8) / 7`, la gouttière est de 8. La tuile principale occupe 4 × 2 cases, les raccourcis 1 × 1, les recommandations 2 × 1. Les 21 cellules sont occupées sans trou ni chevauchement. `createTileGrid` valide les spans. Les groupes du rail et leurs tuiles partagent les mêmes unités natives, sans mise à l’échelle imbriquée.
+La grille fait 7 colonnes et 3 rangées sur 1104 unités dans le canvas 1280 × 720. Le module carré mesure `(1104 - 6 × 8) / 7`, la gouttière est de 8. La tuile principale occupe 4 × 2 cases, les deux petites cartes 1 × 1, les cartes de droite 2 × 1 et le programme 5 × 1. Les placements couvrent les 21 cellules sans chevauchement ; une donnée absente ne crée ni carte fictive ni doublon pour remplir une case. `createTileGrid` valide les spans. Les groupes du rail et leurs tuiles partagent les mêmes unités natives, sans mise à l’échelle imbriquée.
 
 Jost est embarquée hors ligne : Thin 200 pour les grandes catégories et pages, Light 300 pour les titres de tuiles, Regular 400 pour les petits textes, Medium 500 pour les accents. Les familles sont dans le thème ; `Copy` choisit le fichier exact. Le champ de recherche utilise aussi Jost. La licence SIL OFL et la provenance sont dans les assets Android. Une reconstruction native est nécessaire pour ajouter des polices.
 
@@ -27,6 +31,8 @@ La bibliothèque affiche un seul titre et, à vide, une explication avec une tui
 Le cadre blanc de 2 unités, placé 4 unités à l’extérieur, est réservé aux tuiles. Il apparaît en 90 ms et disparaît en 70 ms ; une nouvelle sélection annule une sortie périmée. La tuile sélectionnée grandit légèrement à 1,015 en 110 ms et passe à un zIndex de 100. Le cadre suit la tuile ; le layout ne change pas. Aucun tilt ni parallax TV natif. La réduction des animations applique immédiatement la taille et l’opacité finales.
 
 Sur Android, SkyPlayFocusView prend en charge ce retour visuel directement au changement de focus natif : cadre dessiné dans le canvas, échelle native et élévation sans ombre. Le focus n'attend pas un rendu JS pour devenir visible. L'événement global de fenêtre efface l'ancien cadre, y compris lors d'un transfert entre descendants d'un ancêtre commun. Le moteur JS avec zIndex reste le repli des autres rendus. Voir ADR 0009.
+
+Dans les grilles d’accueil et d’Explorer, `TileLayer` complète ce retour par un ordre de dessin natif : la branche de la tuile sélectionnée passe après ses voisines, cadre compris. Les enfants ne sont pas réordonnés dans l’arbre Fabric. Voir ADR 0018 ; le résultat graphique attend une validation dans un nouvel APK.
 
 Les commandes et filtres utilisent un aplat de focus, sans cadre blanc ni grow. Sur le nouveau moteur Android, cet aplat est peint directement par SkyPlayFocusView, sans attendre un rendu React. Les catégories restent une seule cible de focus ; la catégorie active reste blanche et reçoit un souligné bleu de 2 unités lorsque la barre porte le focus. Les autres catégories restent grises. Le souligné suit directement la sélection native, sans changement de dimensions ni aller-retour JavaScript. Les accents d'interface utilisent le bleu du thème.
 

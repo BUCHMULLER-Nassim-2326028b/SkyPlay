@@ -1,6 +1,12 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { createTileGrid, MetroIcon, MetroTile, theme } from '@skyplay/metro-ui';
+import {
+  createTileGrid,
+  MetroIcon,
+  MetroTile,
+  TileLayer,
+  theme,
+} from '@skyplay/metro-ui';
 import type { CatalogItem } from '@skyplay/plugin-sdk';
 import { Artwork } from '../components/Artwork';
 import { Copy } from '../components/Primitives';
@@ -37,7 +43,7 @@ export function DiscoveryScreen({
         <Copy style={styles.title}>{fr.exploreFeatured}</Copy>
         <Copy style={styles.recentHeading}>{fr.recentAdditions}</Copy>
       </View>
-      <View style={{ width: grid.width, height: grid.height }}>
+      <TileLayer style={{ width: grid.width, height: grid.height }}>
         {featured ? (
           <MetroTile
             id={featured.key}
@@ -118,7 +124,7 @@ export function DiscoveryScreen({
             </View>
           </MetroTile>
         ))}
-      </View>
+      </TileLayer>
     </View>
   );
 }

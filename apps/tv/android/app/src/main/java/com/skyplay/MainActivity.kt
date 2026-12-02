@@ -3,6 +3,7 @@ package com.skyplay
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewTreeObserver
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.ReactActivity
@@ -12,28 +13,59 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.skyplay.focus.SkyPlayFocusView
 import com.skyplay.navigation.SkyPlayCategoryBarView
 import com.skyplay.navigation.SkyPlaySearchInputView
+import com.skyplay.audio.InterfaceAudio
+import com.skyplay.audio.DefaultSoundGuard
 
 class MainActivity : ReactActivity() {
   private val focusHighlightGuard = ViewTreeObserver.OnGlobalFocusChangeListener { previous, focused ->
+    DefaultSoundGuard.silencePath(focused)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       focused?.defaultFocusHighlightEnabled = false
     }
     SkyPlayFocusView.onNativeFocusChanged(previous, focused)
     SkyPlayCategoryBarView.onNativeFocusChanged(previous, focused)
   }
+  private val defaultSoundLayoutGuard = ViewTreeObserver.OnGlobalLayoutListener {
+    DefaultSoundGuard.silenceTree(window.decorView)
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    DefaultSoundGuard.silenceTree(window.decorView)
+    InterfaceAudio.initialize(applicationContext)
     window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener(focusHighlightGuard)
+    window.decorView.viewTreeObserver.addOnGlobalLayoutListener(defaultSoundLayoutGuard)
   }
 
   override fun onDestroy() {
+    InterfaceAudio.release()
     val observer = window.decorView.viewTreeObserver
-    if (observer.isAlive) observer.removeOnGlobalFocusChangeListener(focusHighlightGuard)
+    if (observer.isAlive) {
+      observer.removeOnGlobalFocusChangeListener(focusHighlightGuard)
+      observer.removeOnGlobalLayoutListener(defaultSoundLayoutGuard)
+    }
     super.onDestroy()
   }
 
+  override fun onResume() {
+    super.onResume()
+    DefaultSoundGuard.silenceTree(window.decorView)
+    InterfaceAudio.resume()
+  }
+  override fun onPause() { InterfaceAudio.pause(); super.onPause() }
+
+  private fun railGroup(view: View?): String? {
+    var candidate = view
+    while (candidate != null) {
+      val id = candidate.getTag(com.facebook.react.R.id.view_tag_native_id) as? String
+      if (id?.startsWith("skyplay-rail-group-") == true) return id
+      candidate = candidate.parent as? View
+    }
+    return null
+  }
+
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    DefaultSoundGuard.silencePath(currentFocus ?: window.decorView)
     if (event.keyCode == KeyEvent.KEYCODE_MENU) {
       if (event.action == KeyEvent.ACTION_UP) {
         (application as MainApplication).reactHost.currentReactContext
@@ -43,7 +75,35 @@ class MainActivity : ReactActivity() {
       return true
     }
     if (SkyPlaySearchInputView.dispatch(event, window.decorView)) return true
-    return super.dispatchKeyEvent(event)
+    val direction = when (event.keyCode) {
+      KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+      KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+      KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+      KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+      else -> 0
+    }
+    val horizontal = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
+    val directional = direction != 0 && event.action == KeyEvent.ACTION_DOWN
+    val previousFocus = if (directional) currentFocus else null
+    val previousGroup = if (directional && horizontal) railGroup(previousFocus) else null
+    val handled = super.dispatchKeyEvent(event)
+    if (!handled && directional) {
+      // ViewRoot's unhandled-arrow fallback plays a system effect independently
+      // of the button flags. Keep the same native focusSearch, but own dispatch.
+      currentFocus?.let { focused ->
+        focused.focusSearch(direction)?.takeIf { it !== focused && it.isShown && it.isFocusable }
+          ?.requestFocus(direction)
+      }
+    }
+    val nextFocus = if (directional) currentFocus else null
+    val nextGroup = if (directional && horizontal) railGroup(nextFocus) else null
+    if (previousGroup != null && nextGroup != null && previousGroup != nextGroup) {
+      InterfaceAudio.play(if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) "page-right" else "page-left")
+    } else if (previousFocus != null && nextFocus != null && previousFocus !== nextFocus) {
+      InterfaceAudio.play("move")
+    }
+    // Consume releases and blocked edges too: ViewRoot must not retry the arrow.
+    return handled || direction != 0
   }
 
   /**

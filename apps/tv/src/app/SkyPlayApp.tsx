@@ -20,6 +20,8 @@ import {
   Panorama,
   Turnstile,
   theme,
+  playInterfaceSound,
+  playCategorySound,
 } from '@skyplay/metro-ui';
 import type {
   FocusMemory,
@@ -69,10 +71,11 @@ type Point = { x: number; y: number };
 type Route = (
   | { kind: 'hub'; hub: Hub }
   | { kind: 'detail'; item: CatalogItem }
+  | { kind: 'guide'; channelKey?: string }
   | { kind: 'genres'; mediaType: CollectionType }
   | { kind: 'collection'; mediaType: CollectionType; genre?: string }
   | { kind: 'extensions'; tab?: 'installed' | 'available'; serviceId?: string }
-  | { kind: 'guide' | 'settings' | 'catalog' | 'browse' }
+  | { kind: 'settings' | 'catalog' | 'browse' }
 ) & { origin?: Point };
 const hubs = HUBS;
 const ToolsSurface = nativeToolNavigation ? NativeTools! : View;
@@ -211,7 +214,9 @@ export default function SkyPlayApp() {
         group: keyOfRoute(next),
         zone: 'content',
         id:
-          next.kind === 'catalog'
+          next.kind === 'guide'
+            ? next.channelKey
+            : next.kind === 'catalog'
             ? catalogEntries.current[catalogCategory] ??
               (catalogCategory === 'catalog-services'
                 ? 'catalog-add-service'
@@ -240,12 +245,14 @@ export default function SkyPlayApp() {
       return true;
     }
     if (transitionCancel.current) {
+      playInterfaceSound('back');
       transitionCancel.current();
       return true;
     }
     if (routes.length <= 1) {
       return false;
     }
+    playInterfaceSound('back');
     setDirection(-1);
     setFocusLayer('content');
     const previous = routes[routes.length - 2];
@@ -335,6 +342,7 @@ export default function SkyPlayApp() {
         : 'right';
       const next = rail.key(directionKey, event.eventKeyAction, hub);
       if (next) {
+        playCategorySound(hubs.indexOf(hub), hubs.indexOf(next));
         goHub(next, 'bar');
       }
     }
@@ -388,15 +396,6 @@ export default function SkyPlayApp() {
       id: 'explore-search',
     };
   };
-  const openCatalog = (category: CatalogCategory) => {
-    setCatalogCategory(category);
-    push({ kind: 'catalog' });
-    pendingFocus.current = {
-      group: 'catalog',
-      zone: 'content',
-      id: catalogEntries.current[category] ?? `${category}-new`,
-    };
-  };
   const initialForHub = (page: Hub) => {
     if (page === 'home')
       return snapshot.items.length ? 'hero' : 'empty-extensions';
@@ -414,7 +413,10 @@ export default function SkyPlayApp() {
       : route.kind === 'settings'
       ? 'settings-motion'
       : route.kind === 'guide'
-      ? snapshot.channels[0]?.key ?? 'empty-extensions'
+      ? snapshot.channels.find(channel => channel.key === route.channelKey)
+          ?.key ??
+        snapshot.channels[0]?.key ??
+        'empty-extensions'
       : route.kind === 'catalog'
       ? catalogCategory === 'catalog-services'
         ? 'catalog-add-service'
@@ -570,6 +572,7 @@ export default function SkyPlayApp() {
       ? searchButtonRef
       : settingsButtonRef;
   const openMenu = () => {
+    playInterfaceSound('select');
     transitionCancel.current?.();
     const nav =
       route.kind === 'hub'
@@ -597,6 +600,8 @@ export default function SkyPlayApp() {
     setMenuOpen(true);
   };
   const closeMenu = () => {
+    if (!menuOpenRef.current) return;
+    playInterfaceSound('back');
     const previous = menuReturn.current;
     menuReturn.current = null;
     if (previous?.key === routeKey) {
@@ -869,13 +874,7 @@ export default function SkyPlayApp() {
           channels={snapshot.channels}
           open={open}
           extensions={extensions}
-          guide={() => push({ kind: 'guide' })}
-          live={() => goHub('live')}
-          pluginCount={plugins.filter(p => p.status === 'ready').length}
-          movies={() => openCatalog('catalog-movies')}
-          series={() => openCatalog('catalog-series')}
-          explore={() => goHub('explore')}
-          search={() => openSearch()}
+          guide={channel => push({ kind: 'guide', channelKey: channel.key })}
         />
       );
     } else if (page === 'live') {
@@ -968,6 +967,7 @@ export default function SkyPlayApp() {
                     >
                       <MetroTile
                         id="header-menu"
+                        sound={false}
                         focusRef={menuButtonRef}
                         variant="text"
                         rememberFocus={false}

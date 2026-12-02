@@ -47,7 +47,7 @@ class SkyPlaySearchInputView(private val reactContext: ThemedReactContext) : Rea
     }
     val unicode = event.unicodeChar
     if (unicode == 0) return false
-    if (unicode and KeyCharacterMap.COMBINING_ACCENT_FLAG != 0) {
+    if ((unicode and KeyCharacterMap.COMBINING_ACCENT) != 0) {
       accent = unicode and KeyCharacterMap.COMBINING_ACCENT_MASK
       captured.add(event.keyCode)
       return true

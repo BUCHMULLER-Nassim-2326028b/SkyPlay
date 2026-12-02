@@ -6,6 +6,7 @@ import {
   View,
 } from 'react-native';
 import type { ViewProps } from 'react-native';
+import { playInterfaceSound } from '@skyplay/metro-ui';
 
 const NativeInput = UIManager.getViewManagerConfig('SkyPlaySearchInput')
   ? requireNativeComponent<ViewProps & { inputEnabled: boolean }>(
@@ -33,8 +34,10 @@ export function PhysicalSearchInput({
         if (!canInput()) return;
         if (!value || typeof value !== 'object') return;
         const event = value as Record<string, unknown>;
-        if (event.kind === 'backspace') erase();
-        else if (
+        if (event.kind === 'backspace') {
+          playInterfaceSound('select');
+          erase();
+        } else if (
           event.kind === 'insert' &&
           typeof event.text === 'string' &&
           event.text.length > 0 &&
@@ -43,8 +46,10 @@ export function PhysicalSearchInput({
             const code = character.codePointAt(0) ?? 0;
             return code >= 32 && (code < 127 || code > 159);
           })
-        )
+        ) {
+          playInterfaceSound('select');
           insert(event.text);
+        }
       },
     );
     return () => listener.remove();

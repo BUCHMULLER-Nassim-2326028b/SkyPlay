@@ -1,7 +1,7 @@
 import React, { useImperativeHandle, useState } from 'react';
 import { Pressable, StyleSheet, TVFocusGuideView, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { theme } from '@skyplay/metro-ui';
+import { theme, playCategorySound } from '@skyplay/metro-ui';
 import { Copy } from '../components/Primitives';
 import { fr } from '../configuration/strings';
 import { NativeCategoryBar, nativeCategoryBar } from './NativeCategoryBar';
@@ -45,6 +45,11 @@ export function CategoryRailBar<T extends string>({
   const resolvedDestination = destinationRef ? destination : nextFocusDown;
   useImperativeHandle(destinationRef, () => setDestination, []);
   const Surface = nativeCategoryBar ? NativeCategoryBar! : View;
+  const choose = (next: T) => {
+    if (next === active) return;
+    playCategorySound(pages.indexOf(active), pages.indexOf(next));
+    onSelect(next);
+  };
   return (
     <TVFocusGuideView
       testID={testID + '-navigation'}
@@ -69,6 +74,7 @@ export function CategoryRailBar<T extends string>({
           : {})}
       >
         <Pressable
+          android_disableSound
           ref={barRef}
           testID={testID}
           nativeID="skyplay-category-bar"
@@ -83,7 +89,7 @@ export function CategoryRailBar<T extends string>({
             const step = event.nativeEvent.actionName === 'increment' ? 1 : -1;
             const next = pages[pages.indexOf(active) + step];
             if (next) {
-              onSelect(next);
+              choose(next);
             }
           }}
           onFocus={() => {
@@ -100,13 +106,14 @@ export function CategoryRailBar<T extends string>({
         >
           {pages.map(hub => (
             <Pressable
+              android_disableSound
               key={hub}
               testID={`nav-${hub}`}
               nativeID={`skyplay-category-label-${hub}`}
               focusable={false}
               accessible={false}
               accessibilityState={{ selected: hub === active }}
-              onPress={() => onSelect(hub)}
+              onPress={() => choose(hub)}
               style={styles.labelButton}
             >
               <Copy

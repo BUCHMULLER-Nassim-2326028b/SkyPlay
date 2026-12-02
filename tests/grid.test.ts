@@ -23,12 +23,15 @@ test('the dashboard fills one shared grid without overlapping or missing cells',
     expect(rect.top + rect.height).toBeLessThanOrEqual(homeGrid.height);
   }
   expect(occupied.size).toBe(21);
-  expect(homeCells.live.width).toBe(homeCells.live.height);
-  expect(homeCells.extensions.width).toBe(homeCells.search.width);
-  expect(homeCells.extensions.height).toBe(homeCells.search.height);
-  expect(homeCells.live.left).toBe(homeCells.search.left);
-  expect(homeCells.hero.width + 8 + homeCells.live.width).toBe(
-    5 * homeCells.movies.width + 4 * 8,
+  expect(homeCells.pick0.width).toBe(homeCells.pick0.height);
+  expect(homeCells.pick1.width).toBe(homeCells.pick0.width);
+  expect(homeCells.pick1.left).toBe(homeCells.pick0.left);
+  expect(homeCells.hero.width + 8 + homeCells.pick0.width).toBe(
+    homeCells.program.width,
+  );
+  expect(homeCells.program.top).toBe(homeCells.highlight2.top);
+  expect(homeCells.program.left + homeCells.program.width + 8).toBe(
+    homeCells.highlight2.left,
   );
 });
 

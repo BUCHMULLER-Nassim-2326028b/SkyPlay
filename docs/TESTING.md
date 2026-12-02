@@ -1,5 +1,45 @@
 # Validation réellement exécutée
 
+## Sens des sons de slide — 2 décembre 2026
+
+Les associations des ressources gauche/droite sont permutées dans le lecteur Kotlin commun, à la demande de l’utilisateur. Les chemins natifs et JS conservent leurs directions logiques et utilisent donc tous cette correction sans permutation supplémentaire. Les MP3 restent inchangés. Aucun APK ni écoute sur appareil n’est exécuté ; la correction audio sera disponible après reconstruction.
+
+## Désactivation renforcée des effets Android — 2 décembre 2026
+
+TypeScript, lint et l’exécution complète des **10 suites / 66 tests** passent. Les sources React Native installées confirment que son `SoundManager` appelle directement `AudioManager.playSoundEffect` et que le registre TurboModule accepte le remplacement explicitement déclaré. `SilentSoundPackage` fournit désormais la même interface sans lecture sonore. Le lecteur SoundPool SkyPlay n’est pas coupé.
+
+La garde des vues couvre l’arbre après layout/reprise et la chaîne d’ancêtres avant les touches et au focus. L’activité prend en charge les flèches non consommées avec le `focusSearch` natif, puis consomme leurs relâches pour éviter le repli sonore du framework. Les commandes natives qui ont déjà traité l’événement ne sont pas exécutées une seconde fois.
+
+Aucune compilation Gradle, aucun bundle ni aperçu. Les tests JS ne valident pas la résolution native du module remplacé ni le routage D-pad. Après reconstruction, contrôler les clics et déplacements sur accueil, catégories, clavier, filtres, fiches, services et panneau global, les limites sans voisin, les appuis maintenus et la préservation des sept sons SkyPlay. Aucun réglage audio global de Google TV n’a été modifié.
+
+## Hiérarchie des tuiles et nouvelles signatures sonores — 2 décembre 2026
+
+TypeScript, lint et l’exécution complète des **10 suites / 66 tests** passent. Les validations des tuiles utilisent désormais le son Xbox One, les contrôles conservent Select A et Retour/Menu ne jouent pas deux sons. Les parcours existants de grille, mémoire, retours et animations passent avec le conteneur TileLayer sur l’accueil et Explorer.
+
+Les sept copies MP3 correspondent à leurs empreintes documentées. Les trois nouveaux fichiers sont reconnus par ffprobe en MP3 stéréo 44,1 kHz : Welcome 1,910 s, Move 0,485 s et Tile Select 1,109 s. Les originaux ne sont pas modifiés.
+
+Aucune compilation Gradle, aucun bundle ni aperçu. L’ordre de dessin natif, son hit-test, le déclenchement unique de Welcome sur la révélation animée, les sons de déplacement et leur priorité face aux changements de catégorie nécessitent une vérification dans un nouvel APK. Les mocks JS ne prouvent pas ces comportements Kotlin ni leur fluidité sur TV. Voir ADR 0017 et ADR 0018.
+
+## Correction de la constante des accents Android — 2 décembre 2026
+
+La compilation debug lancée par l’utilisateur a échoué dans `SkyPlaySearchInputView.kt` sur `COMBINING_ACCENT_FLAG`. Cette référence incorrecte est remplacée par `KeyCharacterMap.COMBINING_ACCENT`. La classe du SDK Android 36 local a été extraite et inspectée avec `javap -constants` : `COMBINING_ACCENT = -2147483648`, `COMBINING_ACCENT_MASK = 2147483647` et `getDeadChar(int, int)` sont présents.
+
+Aucune compilation Gradle, aucun bundle ni APK relancé par l’agent. Cette inspection vérifie les symboles utilisés et ne constitue pas une compilation Kotlin réussie ; le prochain build utilisateur doit confirmer la correction.
+
+## Sons d’interface — 2 décembre 2026
+
+TypeScript, lint et l’exécution complète des **10 suites / 65 tests** passent. Les nouveaux cas vérifient les directions gauche/droite, les limites silencieuses, le repli sans module audio, les commandes suspendues, le silence au focus et un seul son pour validation, Retour et ouverture/fermeture du panneau. La saisie physique acceptée joue Select ; une saisie rejetée pendant l’ouverture du panneau n’ajoute aucun son.
+
+Les quatre copies MP3 correspondent aux originaux par SHA-256 ; les empreintes documentées sont vérifiées. ffprobe reconnaît quatre MP3 stéréo à 44,1 kHz : gauche/droite 1,277 s chacun, Back 0,717 s, Select 0,053 s. Aucun fichier n’est converti. Les empreintes et noms sont dans `docs/references/INTERFACE_AUDIO.md`.
+
+Aucun bundle, APK, installation ni aperçu. Le module SoundPool, les ressources Android, le décodage sur appareil, la latence, le volume, la suspension en arrière-plan et la suppression effective des clics système ne sont pas validés par Jest et nécessitent un nouvel APK. Aucun gain de performance audio ni résultat d’écoute sur la TCL n’est revendiqué.
+
+## Accueil sans raccourcis redondants — 2 décembre 2026
+
+TypeScript, lint et l’exécution complète des **9 suites / 61 tests** passent. Les placements conservent les 21 cellules potentielles sans chevauchement avec deux petites œuvres et un programme sur cinq colonnes. Le parcours de l’accueil vérifie l’absence des sept anciennes commandes de catégorie/services, les cinq œuvres secondaires distinctes en plus de la grande carte, le libellé À découvrir, l’ouverture d’une petite carte et le retour. Le programme ouvre sa chaîne dans le guide même si une autre ligne avait été mémorisée ; Retour retrouve la carte de programme. Les accès aux services et catégories restent vérifiés via leur navigation dédiée.
+
+Aucun changement Kotlin, bundle, APK, installation ou aperçu. Les petites légendes, le bandeau TV et leurs déplacements physiques restent à contrôler sur TV. Les œuvres et programmes de cette tranche sont toujours fictifs ; aucune reprise de lecture réelle n’est revendiquée.
+
 ## Espacement commun des en-têtes — 2 décembre 2026
 
 TypeScript, lint et les **9 suites / 61 tests** passent après unification des mesures d’en-tête et des marges de catégories sur celles de l’accueil. Les contrôles existants couvrent les destinations de focus, les retours et les deux rails ; aucun test reproduisant les seules valeurs de style n’est ajouté. Aucun changement natif, bundle, APK ni preview. Les alignements graphiques restent à confirmer sur TV.

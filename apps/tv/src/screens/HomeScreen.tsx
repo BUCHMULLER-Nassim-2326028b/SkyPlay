@@ -1,7 +1,12 @@
 ﻿import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { LiveTile, MetroIcon, MetroTile, theme } from '@skyplay/metro-ui';
-import type { MetroIconName } from '@skyplay/metro-ui';
+import {
+  LiveTile,
+  MetroIcon,
+  MetroTile,
+  TileLayer,
+  theme,
+} from '@skyplay/metro-ui';
 import type { CatalogItem, Channel } from '@skyplay/plugin-sdk';
 import { Artwork } from '../components/Artwork';
 import { Copy, EmptyState } from '../components/Primitives';
@@ -14,53 +19,17 @@ type Props = {
   channels: Channel[];
   open: (item: CatalogItem) => void;
   extensions: () => void;
-  guide: () => void;
-  live: () => void;
-  movies: () => void;
-  series: () => void;
-  explore: () => void;
-  search: () => void;
-  pluginCount: number;
+  guide: (channel: Channel) => void;
 };
-
-function Shortcut({
-  id,
-  title,
-  icon,
-  color,
-  onPress,
-  cell,
-}: {
-  id: string;
-  title: string;
-  icon: MetroIconName;
-  color: string;
-  onPress: () => void;
-  cell: keyof typeof homeCells;
-}) {
-  return (
-    <MetroTile
-      id={id}
-      label={title}
-      onPress={onPress}
-      style={[styles.shortcut, homeCells[cell], { backgroundColor: color }]}
-    >
-      <View style={styles.shortcutIcon}>
-        <MetroIcon name={icon} size={44} />
-      </View>
-      <Copy lines={2} style={styles.shortcutLabel}>
-        {title}
-      </Copy>
-    </MetroTile>
-  );
-}
 
 function Highlight({
   item,
   open,
-  index,
+  cell,
+  compact = false,
 }: {
-  index: number;
+  cell: 'highlight0' | 'highlight1' | 'highlight2' | 'pick0' | 'pick1';
+  compact?: boolean;
   item: CatalogItem;
   open: (item: CatalogItem) => void;
 }) {
@@ -70,18 +39,17 @@ function Highlight({
       intent="content"
       label={`${item.title}, ${item.year}`}
       onPress={() => open(item)}
-      style={
-        homeCells[
-          `highlight${index}` as 'highlight0' | 'highlight1' | 'highlight2'
-        ]
-      }
+      style={homeCells[cell]}
     >
       <View style={styles.clippedArtwork}>
         <Artwork kind={item.artwork} />
       </View>
-      <View style={styles.highlightShade} />
-      <View style={styles.highlightCaption}>
-        <Copy lines={1} style={styles.highlightTitle}>
+      <View style={[styles.highlightShade, compact && styles.compactShade]} />
+      <View style={[styles.highlightCaption, compact && styles.compactCaption]}>
+        <Copy
+          lines={compact ? 2 : 1}
+          style={[styles.highlightTitle, compact && styles.compactTitle]}
+        >
           {item.title}
         </Copy>
         <Copy lines={1} style={styles.highlightMeta}>
@@ -100,12 +68,6 @@ export function HomeScreen({
   open,
   extensions,
   guide,
-  live,
-  movies,
-  series,
-  explore,
-  search,
-  pluginCount,
 }: Props) {
   const [livePaused, setLivePaused] = useState(false);
   const hero = items[0];
@@ -119,12 +81,14 @@ export function HomeScreen({
     );
   }
   const highlights = items.slice(1, 4);
+  const picks = items.slice(4, 6);
+  const channel = channels[0];
   return (
-    <View style={styles.dashboard}>
+    <TileLayer style={styles.dashboard}>
       <MetroTile
         id="hero"
         intent="content"
-        label={`${fr.resumeDemo} ${hero.title}`}
+        label={`${fr.discover} ${hero.title}`}
         onPress={() => open(hero)}
         style={homeCells.hero}
       >
@@ -132,7 +96,7 @@ export function HomeScreen({
           <Artwork kind={hero.artwork} />
         </View>
         <View style={styles.resumeBadge}>
-          <Copy style={styles.resumeBadgeText}>{fr.homeResume}</Copy>
+          <Copy style={styles.resumeBadgeText}>{fr.discover}</Copy>
         </View>
         <View style={styles.heroShade} />
         <View style={styles.heroCaption}>
@@ -142,107 +106,78 @@ export function HomeScreen({
               {hero.title}
             </Copy>
             <Copy lines={1} style={styles.heroEpisode}>
-              {hero.episode ?? fr.resumeAction}
+              {hero.episode ?? `${hero.year} · ${hero.genres[0]}`}
             </Copy>
           </View>
         </View>
       </MetroTile>
 
-      <MetroTile
-        id="home-live"
-        label={fr.live}
-        onPress={live}
-        onFocused={() => setLivePaused(true)}
-        onBlurred={() => setLivePaused(false)}
-        style={[homeCells.live, styles.live]}
-      >
-        <LiveTile
-          paused={!active || livePaused}
-          front={
-            <View style={styles.liveFace}>
-              <View style={styles.shortcutIcon}>
+      {picks.map((item, index) => (
+        <Highlight
+          key={item.key}
+          item={item}
+          open={open}
+          compact
+          cell={index === 0 ? 'pick0' : 'pick1'}
+        />
+      ))}
+      {channel && (
+        <MetroTile
+          id="home-program"
+          label={`${channel.current}, ${channel.name}, ${fr.fictionalProgram}`}
+          onPress={() => guide(channel)}
+          onFocused={() => setLivePaused(true)}
+          onBlurred={() => setLivePaused(false)}
+          style={[homeCells.program, styles.live]}
+        >
+          <LiveTile
+            paused={!active || livePaused}
+            front={
+              <View style={styles.programFace}>
                 <MetroIcon name="tv" size={48} />
+                <View style={styles.programCopy}>
+                  <Copy style={styles.programEyebrow}>{fr.homeOnNow}</Copy>
+                  <Copy lines={1} style={styles.programTitle}>
+                    {channel.current}
+                  </Copy>
+                  <Copy style={styles.programMeta}>
+                    {channel.name} · {channel.start} — {channel.end}
+                  </Copy>
+                </View>
+                <Copy style={styles.programAction}>{fr.guide}</Copy>
               </View>
-              <Copy lines={1} style={styles.shortcutLabel}>
-                {fr.live}
-              </Copy>
-            </View>
-          }
-          back={
-            <View style={styles.liveFace}>
-              <Copy lines={3} style={styles.liveProgram}>
-                {channels[0]?.current ?? fr.live}
-              </Copy>
-              <Copy lines={1} style={styles.liveChannel}>
-                {channels[0]?.name ?? fr.demoBadge}
-              </Copy>
-            </View>
+            }
+            back={
+              <View style={styles.programFace}>
+                <MetroIcon name="guide" size={48} />
+                <View style={styles.programCopy}>
+                  <Copy style={styles.programEyebrow}>{fr.homeUpNext}</Copy>
+                  <Copy lines={1} style={styles.programTitle}>
+                    {channel.next}
+                  </Copy>
+                  <Copy style={styles.programMeta}>{channel.name}</Copy>
+                </View>
+                <Copy style={styles.programAction}>{fr.guide}</Copy>
+              </View>
+            }
+          />
+        </MetroTile>
+      )}
+      {highlights.map((item, index) => (
+        <Highlight
+          key={item.key}
+          item={item}
+          open={open}
+          cell={
+            index === 0
+              ? 'highlight0'
+              : index === 1
+              ? 'highlight1'
+              : 'highlight2'
           }
         />
-      </MetroTile>
-      <MetroTile
-        id="home-extensions"
-        label={fr.exploreServices}
-        onPress={extensions}
-        style={[homeCells.extensions, styles.extensions]}
-      >
-        <View style={styles.shortcutIcon}>
-          <MetroIcon name="apps" size={44} />
-        </View>
-        <View style={styles.extensionsCaption}>
-          <Copy lines={1} style={styles.extensionLabel}>
-            {fr.exploreServices}
-          </Copy>
-          <Copy lines={1} style={styles.extensionMeta}>
-            {fr.activeExtensions(pluginCount)}
-          </Copy>
-        </View>
-      </MetroTile>
-
-      <Shortcut
-        id="home-movies"
-        title={fr.movies}
-        icon="film"
-        color={theme.colors.orange}
-        onPress={movies}
-        cell="movies"
-      />
-      <Shortcut
-        id="home-series"
-        title={fr.seriesPlural}
-        icon="series"
-        color={theme.colors.purple}
-        onPress={series}
-        cell="series"
-      />
-      <Shortcut
-        id="home-guide"
-        title={fr.guide}
-        icon="guide"
-        color={theme.colors.teal}
-        onPress={guide}
-        cell="guide"
-      />
-      <Shortcut
-        id="home-explore"
-        title={fr.hubs.explore}
-        icon="catalog"
-        color={theme.colors.accent}
-        onPress={explore}
-        cell="explore"
-      />
-      <Shortcut
-        id="home-search"
-        title={fr.search}
-        icon="search"
-        color={theme.colors.blue}
-        onPress={search}
-        cell="search"
-      />
-      {highlights.map((item, index) => (
-        <Highlight key={item.key} item={item} open={open} index={index} />
       ))}
-    </View>
+    </TileLayer>
   );
 }
 const styles = StyleSheet.create({
@@ -285,49 +220,21 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   live: { backgroundColor: theme.colors.blue },
-  liveFace: { flex: 1 },
-  liveProgram: {
-    position: 'absolute',
-    top: 20,
-    left: 14,
-    right: 14,
-    fontSize: 20,
-    fontWeight: '300',
-    lineHeight: 25,
-  },
-  liveChannel: {
-    position: 'absolute',
-    bottom: 14,
-    left: 14,
-    right: 14,
-    fontSize: 13,
-  },
-  extensions: { backgroundColor: theme.colors.purple },
-  extensionsCaption: { position: 'absolute', bottom: 12, left: 14, right: 12 },
-  extensionLabel: { fontSize: 16, lineHeight: 20 },
-  extensionMeta: {
-    fontSize: 10,
-    lineHeight: 14,
-    color: theme.colors.muted,
-    marginTop: 2,
-  },
-  shortcut: {},
-  shortcutIcon: {
-    position: 'absolute',
-    top: 28,
-    left: 0,
-    right: 0,
+  programFace: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 24,
+    paddingHorizontal: 24,
   },
-  shortcutLabel: {
-    position: 'absolute',
-    bottom: 13,
-    left: 14,
-    right: 10,
-    fontSize: 16,
-    fontWeight: '300',
-    lineHeight: 19,
-  },
+  programCopy: { flex: 1, gap: 6 },
+  programEyebrow: { fontSize: 12, color: theme.colors.muted },
+  programTitle: { fontSize: 29, lineHeight: 34, fontWeight: '300' },
+  programMeta: { fontSize: 14, color: theme.colors.muted },
+  programAction: { fontSize: 14, alignSelf: 'flex-end', marginBottom: 20 },
+  compactCaption: { left: 12, right: 10, bottom: 10 },
+  compactShade: { height: 74 },
+  compactTitle: { fontSize: 16, lineHeight: 19 },
   highlightShade: {
     position: 'absolute',
     bottom: 0,

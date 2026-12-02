@@ -10,6 +10,7 @@ import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
+import com.skyplay.audio.InterfaceAudio
 
 /** Visual feedback follows native child focus even while JavaScript is busy. */
 class SkyPlayFocusView(context: ThemedReactContext) : ReactViewGroup(context) {
@@ -45,6 +46,7 @@ class SkyPlayFocusView(context: ThemedReactContext) : ReactViewGroup(context) {
   private var feedbackEnabled = true
   private var motionEnabled = true
   private var control = false
+  internal fun isSelectedTile(): Boolean = selected && feedbackEnabled && !control
   // Arrival only translates; the focus grow owns scale independently.
   private var focusScale = 1f
   private var entranceActive = false
@@ -72,6 +74,7 @@ class SkyPlayFocusView(context: ThemedReactContext) : ReactViewGroup(context) {
           // the stagger delay. Reveal only when the slide actually advances.
           val hidden = progress <= 0f
           if (entranceHidden != hidden) {
+            if (!hidden) InterfaceAudio.playWelcomeOnce()
             entranceHidden = hidden
             // The first revealed frame must replace the hidden display list.
             // Property alpha alone does not rerecord cached drawing commands.
