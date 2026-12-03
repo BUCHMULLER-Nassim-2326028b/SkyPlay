@@ -10,8 +10,9 @@ import {
   AddonManifestSchema,
   CatalogQuerySchema,
   CatalogFiltersSchema,
+  EpisodeSelectionSchema,
 } from '@skyplay/plugin-sdk';
-import type {CatalogQuery} from '@skyplay/plugin-sdk';
+import type {CatalogQuery, EpisodeSelection} from '@skyplay/plugin-sdk';
 
 export { AddonManifestSchema, RepositorySchema } from '@skyplay/plugin-sdk';
 export type { InstalledAddon } from '@skyplay/plugin-sdk';
@@ -62,13 +63,33 @@ const responses = new Map<string, {expires: number; value: Promise<string>}>();
 function invoke(id: string, method: string, args: string, signal?: AbortSignal): Promise<string> {
   const bridge = native();
   if (bridge !== responseBridge) {responses.clear(); responseBridge = bridge;}
-  if (method === 'sources' || signal) return executeRequest(id, method, args, signal);
+  if (signal?.aborted) return Promise.reject(new Error('ADDON_CANCELLED'));
+  if (method === 'sources') return executeRequest(id, method, args, signal);
   const key = `${revision}:${id}:${method}:${args}`;
   const cached = responses.get(key);
   if (cached && Date.now() < cached.expires) return cached.value;
-  const value = executeRequest(id, method, args);
+  const value = executeRequest(id, method, args, signal).then(raw => {
+    const validator = {catalog: RemoteCatalogPageSchema, search: RemoteCatalogPageSchema, details: RemoteMediaSchema, episodes: RemoteEpisodePageSchema, filters: CatalogFiltersSchema}[method as 'catalog' | 'search' | 'details' | 'episodes' | 'filters'];
+    const parsed: unknown = JSON.parse(raw);
+    validator?.parse(parsed);
+    if (signal) {
+      responses.set(key, {expires: Date.now() + 300000, value: Promise.resolve(raw)});
+      if (responses.size > 32) responses.delete(responses.keys().next().value!);
+    }
+    if (method === 'episodes') {
+      const page = RemoteEpisodePageSchema.parse(parsed);
+      if (page.selectedSeasonId && page.selectedVersion) {
+        const original = JSON.parse(args) as {mediaId: string; cursor?: string};
+        const selection = {seasonId: page.selectedSeasonId, version: page.selectedVersion};
+        const alias = `${revision}:${id}:${method}:${JSON.stringify({...original, selection})}`;
+        responses.set(alias, {expires: Date.now() + 300000, value: Promise.resolve(raw)});
+        if (responses.size > 32) responses.delete(responses.keys().next().value!);
+      }
+    }
+    return raw;
+  });
   const entry = {expires: Date.now() + (method === 'filters' ? 3600000 : 300000), value};
-  responses.set(key, entry);
+  if (!signal) responses.set(key, entry);
   if (responses.size > 32) responses.delete(responses.keys().next().value!);
   value.catch(() => {if (responses.get(key) === entry) responses.delete(key);});
   return value;
@@ -133,13 +154,14 @@ export const addons = {
       ),
     );
   },
-  async episodes(id: string, mediaId: string, cursor?: string) {
+  async episodes(id: string, mediaId: string, cursor?: string, selection?: EpisodeSelection, signal?: AbortSignal) {
     return RemoteEpisodePageSchema.parse(
       JSON.parse(
         await invoke(
           id,
           'episodes',
-          JSON.stringify({ mediaId, cursor }),
+          JSON.stringify({ mediaId, cursor, selection: selection ? EpisodeSelectionSchema.parse(selection) : undefined }),
+          signal,
         ),
       ),
     );
@@ -156,9 +178,9 @@ export const addons = {
       ),
     );
   },
-  async play(source: unknown) {
+  async play(source: unknown, title?: string) {
     return native().play(
-      JSON.stringify(RemotePlaybackSourceSchema.parse(source)),
+      JSON.stringify({...RemotePlaybackSourceSchema.parse(source), ...(title ? {title: title.slice(0, 200)} : {})}),
     );
   },
 };

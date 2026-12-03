@@ -1,5 +1,11 @@
 # Validation réellement exécutée
 
+## Attente des lecteurs et charge TV — 3 décembre 2026
+
+TypeScript, lint, les **18 suites / 103 tests**, le bundle Android et la compilation `:app:compileDebugKotlin` passent. Les cinq nouveaux cas couvrent la mutualisation des demandes, l'invalidation après activation, l'admission bornée des images, l'absence d'image dans un groupe masqué, et deux issues d'une résolution simulée de trente secondes : ouverture du lecteur ou annulation avec rejet du résultat tardif. Le test d'ouverture vérifie aussi que le champ UI `kind` n'est pas transmis au contrat Media3.
+
+Le moteur et le pont natifs autorisent maintenant une résolution de trois minutes, distincte du catalogue, avec annulation par requête et fermeture de la connexion. Le chargement est visible également dans les épisodes. Les images des groupes inactifs sont suspendues, redimensionnées à l'affichage et admises progressivement. Aucun profilage de mémoire, mesure FPS ou lecture Media3 sur TV n'est effectué ici : les tests ne prouvent pas le gain réel sur la TCL. Aucun APK produit, installation ni aperçu ; un APK reconstruit est nécessaire pour les délais et l'annulation. Le plugin 0.3.0 reste compatible. Voir [ADR 0027](adr/0027-resolution-budgets-artwork-admission.md).
+
 ## Types, lecteurs et rail Anime-Sama 0.3.0 — 3 décembre 2026
 
 TypeScript, lint et le bundle Android passent, ainsi que les **17 suites / 98 tests**. Les nouveaux cas couvrent le badge Film réutilisant la classe CSS Anime, les œuvres mixtes, les identifiants avec point, les sections Film et les exemples commentés, le script publicitaire ne masquant plus le HLS direct, les genres globaux limités à Anime et les genres source uniquement dans le service. Le parcours du rail vérifie qu'ouvrir le service ne lance que sa première page Séries et que passer à Films demande ce type au fournisseur.

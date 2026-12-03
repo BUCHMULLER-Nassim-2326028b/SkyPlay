@@ -22,6 +22,7 @@ import type {
 import type { CatalogItem, InstalledAddon } from '@skyplay/plugin-sdk';
 import type { PluginInfo } from '@skyplay/plugin-manager';
 import { Copy, MediaCard } from '../components/Primitives';
+import {ArtworkScope} from '../components/Artwork';
 import { fr } from '../configuration/strings';
 import { CategoryRailBar } from '../navigation/CategoryRailBar';
 import { nativeCategoryBar } from '../navigation/NativeCategoryBar';
@@ -229,7 +230,7 @@ export function CatalogHubScreen({
             )
             .slice(0, 2);
           return (
-            <View style={styles.mediaPage}>
+            <ArtworkScope value={page === active}><View style={styles.mediaPage}>
               <Copy style={styles.heading}>{fr.catalogFeatured}</Copy>
               <View style={styles.mediaRow}>
                 <View style={styles.commands}>
@@ -288,7 +289,7 @@ export function CatalogHubScreen({
                   <Copy style={styles.actionTitle}>{fr.newReleases}</Copy>
                 </MetroTile>
               </View>
-            </View>
+            </View></ArtworkScope>
           );
         }}
       />

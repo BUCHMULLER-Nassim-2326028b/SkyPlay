@@ -1,5 +1,9 @@
 # Architecture — tranche verticale 0.1
 
+## Charge des images et résolution longue
+
+Le client mutualise les listes et réponses de métadonnées et suspend les abonnements des groupes inactifs. `ArtworkScope` conserve les tuiles tout en suspendant leurs images hors de la catégorie active ; les images autorisées passent par une file de chargement et sont décodées à leur taille affichée. La résolution native dispose de son propre worker, de 180 secondes d'exécution et d'une annulation par identifiant de requête. La fiche affiche son attente dans les épisodes comme dans la vue principale. Voir [ADR 0027](adr/0027-resolution-budgets-artwork-admission.md).
+
 ## Rails et genres des services
 
 `ServiceHubScreen` utilise le rail natif existant pour Séries, Films, Mieux notés et Sorties récentes. Ses routes de genres, listes et recherche gardent leur service ; seul le groupe actif demande sa première page. Un fournisseur avec `scopedGenres` apporte seulement ses `globalGenres` au menu général. Anime-Sama 0.3.0 y apparaît sous Anime et conserve les catégories du site dans son propre menu. Les œuvres mixtes conservent leurs deux `mediaTypes`. Voir [ADR 0026](adr/0026-service-rails-scoped-genres.md).

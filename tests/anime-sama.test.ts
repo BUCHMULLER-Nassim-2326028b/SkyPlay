@@ -54,6 +54,29 @@ test('declared movie and special section paths are used while commented examples
     {title: 'Spécial', path: 'oav/vostfr', type: 'series'},
   ]);
 });
+test('season and version selection list only available episodes and resolve the selected VF/VOSTFR path', async () => {
+  const provider = new AnimeSamaPlugin();
+  const signal = new AbortController().signal;
+  const getText = jest.fn(async (url: string) => {
+    if (url.includes('/saison2/')) return 'var languesDispo=["vostfr"]; var eps1=[];';
+    if (url.includes('/saison1/vf/')) return 'var languesDispo=["vostfr","vf"]; var eps1=["https://example.com/vf.mp4",null,"https://example.com/vf3.mp4"];';
+    if (url.includes('/saison1/vostfr/')) return 'var languesDispo=["vostfr","vf"]; var eps1=["https://example.com/vostfr.mp4","","https://example.com/vostfr3.mp4"]; var eps2=["","https://example.com/vostfr2.mp4",null];';
+    return '<script>panneauAnime("Saison 1","saison1/vostfr"); panneauAnime("Saison 2","saison2/vostfr");</script>';
+  });
+  await provider.initialize({signal, instanceId: provider.manifest.id, locale: 'fr', http: {getText}});
+  const context = {signal, locale: 'fr' as const};
+  const first = await provider.getEpisodes(context, 'title');
+  expect(first.seasons?.map(season => season.id)).toEqual(['saison1', 'saison2']);
+  expect(first.versions?.map(version => version.id)).toEqual(['vostfr', 'vf']);
+  expect(first.total).toBe(3); expect(first.nextCursor).toBeNull();
+  expect((await provider.resolveSources(context, 'title', first.items[0]!.id))[0]).toMatchObject({url: 'https://example.com/vostfr.mp4', language: 'ja'});
+  const vf = await provider.getEpisodes(context, 'title', undefined, {seasonId: 'saison1', version: 'vf'});
+  expect(vf.items.map(episode => episode.number)).toEqual([1, 3]); expect(vf.total).toBe(2);
+  expect((await provider.resolveSources(context, 'title', vf.items[0]!.id))[0]).toMatchObject({url: 'https://example.com/vf.mp4', language: 'fr'});
+  const empty = await provider.getEpisodes(context, 'title', undefined, {seasonId: 'saison2'});
+  expect(empty.items).toEqual([]); expect(empty.total).toBe(0); expect(empty.versions?.map(version => version.id)).toEqual(['vostfr']);
+  await expect(provider.getEpisodes(context, 'title', undefined, {seasonId: 'saison2', version: 'vf'})).rejects.toThrow('Version unavailable');
+});
 test('provider lists seasons and paginates large episode lists without running scripts', async () => {
   const plugin = new AnimeSamaPlugin();
   const signal = new AbortController().signal;

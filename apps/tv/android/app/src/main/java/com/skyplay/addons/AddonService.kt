@@ -38,7 +38,7 @@ class AddonService : Service() {
     requests[requestId] = request
     val resolution = method == "sources"
     request.future = (if (resolution) resolver else worker).submit {
-      val budget = if (resolution) 180000L else 20000L
+      val budget = if (resolution) 180000L else if (method == "episodes") 60000L else 20000L
       reply.send(2, Bundle())
       val deadline = System.nanoTime() + budget * 1_000_000L
       try {
@@ -67,7 +67,7 @@ class AddonService : Service() {
               val url = org.mozilla.javascript.Context.toString(arguments.firstOrNull())
               val referer = arguments.getOrNull(1)?.takeUnless { it is Undefined }?.let { org.mozilla.javascript.Context.toString(it) }
               return String(AddonStore.http(url, domains, referer = referer, cookies = cookies,
-                connectMs = if (resolution) 15000 else 4000, readMs = if (resolution) 30000 else 8000,
+                connectMs = if (resolution || method == "episodes") 15000 else 4000, readMs = if (resolution) 30000 else if (method == "episodes") 20000 else 8000,
                 cancelled = { request.cancelled.get() || System.nanoTime() > deadline || !store.enabled(id) },
                 connected = { connection -> request.connection.set(connection); if (request.cancelled.get()) connection.disconnect() }), Charsets.UTF_8)
             }

@@ -27,8 +27,15 @@ public final class AddonRuntimeCheck {
           public Object call(Context cx, Scriptable parent, Scriptable receiver, Object[] arguments) {
             String url = Context.toString(arguments[0]);
             try {
-              if (args.length > 3 && url.contains("/api/lien.php")) return Files.readString(Path.of(args[3], "player.json"));
-              if (args.length > 3 && java.net.URI.create(url).getHost().equals("ansembed.net")) return Files.readString(Path.of(args[3], "player.html"));
+              if (args.length > 3 && url.contains("/saison1/vf/")) return Files.readString(Path.of(args[3], "vf.html"));
+              if (args.length > 3 && url.contains("/saison2/")) return Files.readString(Path.of(args[3], "saison2.html"));
+              if (args.length > 3 && url.contains("/api/lien.php")) {
+                String vf = Files.readString(Path.of(args[3], "vf.html"));
+                java.util.regex.Matcher first = java.util.regex.Pattern.compile("var\\s+eps1\\s*=\\s*\\[\"lien:(\\d+)").matcher(vf);
+                boolean french = first.find() && url.contains("l=" + first.group(1));
+                return Files.readString(Path.of(args[3], french ? "vf-player.json" : "player.json"));
+              }
+              if (args.length > 3 && java.net.URI.create(url).getHost().equals("ansembed.net")) return Files.readString(Path.of(args[3], Files.readString(Path.of(args[3], "vf-player.json")).contains(url) ? "vf-player.html" : "player.html"));
               if (args.length > 2 && url.equals("https://anime-sama.to/catalogue/")) return Files.readString(Path.of(args[2], "source-filters.txt"));
               if (url.contains("fragment.php")) return Files.readString(Path.of(args[1], "catalogue.json"));
               if (url.contains("/saison1/")) return Files.readString(Path.of(args[1], "season.txt"));
@@ -61,6 +68,10 @@ public final class AddonRuntimeCheck {
           context.evaluateString(scope, "JSON.stringify(addon.catalog({query:{sort:'ajout',mediaType:'series',genres:['Action'],yearMin:2020}}))", "catalog-query", 1, null);
         }
         if (args.length > 3) {
+          Object version = context.evaluateString(scope, "JSON.stringify(addon.episodes({mediaId:'frieren',selection:{seasonId:'saison1',version:'vf'}}))", "vf-episodes", 1, null);
+          if (!Context.toString(version).contains("saison1/vf#1") || !Context.toString(version).contains("selectedVersion\":\"vf")) throw new AssertionError("Invalid VF selection");
+          Object french = context.evaluateString(scope, "JSON.stringify(addon.sources({mediaId:'frieren',episodeId:'saison1/vf#1'}))", "vf-source", 1, null);
+          if (!Context.toString(french).contains(".m3u8") || !Context.toString(french).contains("language\":\"fr")) throw new AssertionError("Invalid VF source");
           Object streams = context.evaluateString(scope, "JSON.stringify(addon.sources({mediaId:'frieren',episodeId:'saison1/vostfr#1'}))", "source", 1, null);
           if (!Context.toString(streams).contains(".m3u8") || !Context.toString(streams).contains("ansembed.net")) throw new AssertionError("Invalid observed source");
         }

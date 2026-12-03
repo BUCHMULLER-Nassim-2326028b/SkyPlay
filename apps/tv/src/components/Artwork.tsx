@@ -8,21 +8,21 @@ const ArtworkVisibility = createContext(true);
 export const ArtworkScope = ArtworkVisibility.Provider;
 function RemoteArtwork({uri, muted}: {uri: string; muted?: boolean}) {
   const visible = useContext(ArtworkVisibility);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<string>();
   const release = useRef<(() => void) | null>(null);
   useEffect(() => {
-    setReady(false);
+    setReady(undefined);
     if (!visible) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = artworkQueue.request(done => {
-      release.current = done;
-      if (alive) setReady(true);
+      release.current = () => {clearTimeout(timer); done();};
+      if (alive) setReady(uri);
       timer = setTimeout(done, 15000);
     });
     return () => {alive = false; clearTimeout(timer); cancel(); release.current = null;};
   }, [uri, visible]);
-  if (!visible || !ready) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
+  if (!visible || ready !== uri) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
   return <Image source={{uri}} resizeMode="cover" resizeMethod="resize" fadeDuration={0}
     onLoadEnd={() => release.current?.()} style={{width: '100%', height: '100%', opacity: muted ? 0.5 : 1}} />;
 }

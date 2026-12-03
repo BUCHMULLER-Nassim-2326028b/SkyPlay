@@ -14,6 +14,7 @@ import type {
   RemoteMedia,
   RemoteManifest,
   RemotePlaybackSource,
+  EpisodeSelection,
 } from '@skyplay/plugin-sdk';
 
 const BASE = 'https://anime-sama.to';
@@ -71,7 +72,11 @@ export function parseCatalog(
   for (const card of payload.liste
     .split(/<div\b(?=[^>]*\bclass=["'][^"']*\bas-carte-oeuvre\b)/i)
     .slice(1)) {
-    const badges = [...card.matchAll(/<span\b[^>]*class=["'][^"']*\bas-badge\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/gi)].map(match => text(match[1]!).toLowerCase());
+    const badges = [
+      ...card.matchAll(
+        /<span\b[^>]*class=["'][^"']*\bas-badge\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/gi,
+      ),
+    ].map((match) => text(match[1]!).toLowerCase());
     const mediaTypes: Array<'movie' | 'series'> = [];
     if (badges.includes('anime')) mediaTypes.push('series');
     if (badges.includes('film')) mediaTypes.push('movie');
@@ -105,13 +110,13 @@ export function parsePlayers(script: string): string[][] {
   )) {
     const list: string[] = [];
     const body = match[1] ?? '';
-    const literals = /["']((?:https:\/\/[^"'\s]+)|(?:lien:\d+))["']/g;
+    const literals = /["']((?:https:\/\/[^"'\s]+)|(?:lien:\d+)|)["']|\bnull\b/g;
     const remainder = body.replace(literals, '').replace(/[\s,]/g, '');
     if (remainder) throw new Error('Unsupported computed episode list');
     for (const entry of body.matchAll(literals))
       list.push(
-        entry[1]!.startsWith('lien:')
-          ? entry[1]!
+        !entry[1] || entry[1].startsWith('lien:')
+          ? entry[1] ?? ''
           : HttpsUrlSchema.parse(entry[1]),
       );
     players.push(list);
@@ -144,7 +149,9 @@ export function parseSections(html: string) {
       continue;
     sections.push({
       title,
-      path: /\/(?:vostfr|vf|vastfr|vcn)$/.test(path) ? path : path + '/vostfr',
+      path: /\/(?:vostfr|vf\d*|vastfr|vcn|vqc|vkr|vj|va|var)$/.test(path)
+        ? path
+        : path + '/vostfr',
       type: match[1] === 'Film' ? 'movie' : 'series',
     });
   }
@@ -156,7 +163,7 @@ export class AnimeSamaPlugin implements RemoteProvider {
     id: 'org.skyplay.anime-sama',
     sdkVersion: '0.2.0',
     name: 'Anime-Sama',
-    version: '0.3.0',
+    version: '0.4.0',
     license: 'GPL-3.0-only',
     domains: ['anime-sama.to', ...PLAYER_DOMAINS],
   };
@@ -282,6 +289,7 @@ export class AnimeSamaPlugin implements RemoteProvider {
     context: RequestContext,
     mediaId: string,
     section: string,
+    allowEmpty = false,
   ) {
     const pageUrl = `${BASE}/catalogue/${slug(mediaId)}/${section}/`;
     let html = await this.read(
@@ -306,37 +314,103 @@ export class AnimeSamaPlugin implements RemoteProvider {
           }));
       }
     }
-    return {html, pageUrl, players: parsePlayers(html)};
+    let players: string[][];
+    try {
+      players = parsePlayers(html);
+    } catch (error) {
+      if (
+        !allowEmpty ||
+        !(error instanceof Error) ||
+        !error.message.includes('episode list unavailable')
+      )
+        throw error;
+      players = [];
+    }
+    return {html, pageUrl, players};
   }
-  async getEpisodes(context: RequestContext, mediaId: string, cursor?: string) {
+  async getEpisodes(
+    context: RequestContext,
+    mediaId: string,
+    cursor?: string,
+    selection: EpisodeSelection = {},
+  ) {
     const html = await this.read(`/catalogue/${slug(mediaId)}/`, context);
-    const sections = parseSections(html).filter(
+    const declared = parseSections(html).filter(
       (section) => section.type === 'series',
     );
-    if (cursor && !/^\d{1,4}:\d{1,6}$/.test(cursor))
+    const root = (path: string) =>
+      path.replace(/\/(?:vostfr|vf\d*|vastfr|vcn|vqc|vkr|vj|va|var)$/, '');
+    const groups = new Map<string, {id: string; title: string; path: string}>();
+    for (const section of declared) {
+      const id = root(section.path);
+      if (!groups.has(id))
+        groups.set(id, {id, title: section.title, path: section.path});
+    }
+    const seasons = [...groups.values()];
+    const selected = selection.seasonId
+      ? groups.get(selection.seasonId)
+      : seasons[0];
+    if (!selected) {
+      if (selection.seasonId) throw new Error('Unknown season');
+      return {items: [], nextCursor: null, seasons: [], versions: [], total: 0};
+    }
+    let page = await this.seasonPage(context, mediaId, selected.path, true);
+    const raw = /\b(?:var|let|const)\s+languesDispo\s*=\s*(\[[^;]*\])\s*;/.exec(
+      page.html,
+    )?.[1];
+    let languages: string[] = [];
+    if (raw) {
+      const value: unknown = JSON.parse(raw);
+      if (Array.isArray(value))
+        languages = value.filter(
+          (item): item is string =>
+            typeof item === 'string' &&
+            /^(?:vostfr|vf\d*|vastfr|vcn|vqc|vkr|vj|va|var)$/.test(item),
+        );
+    }
+    if (raw && !languages.length)
+      return {
+        items: [],
+        nextCursor: null,
+        seasons: seasons.map((item) => ({id: item.id, title: item.title})),
+        versions: [],
+        selectedSeasonId: selected.id,
+        total: 0,
+      };
+    if (!languages.length) languages = [selected.path.split('/').pop()!];
+    const version =
+      selection.version ??
+      (languages.includes('vostfr') ? 'vostfr' : languages[0]!);
+    if (!languages.includes(version)) throw new Error('Version unavailable');
+    const path = `${selected.id}/${version}`;
+    if (path !== selected.path)
+      page = await this.seasonPage(context, mediaId, path, true);
+    const count = Math.max(0, ...page.players.map((list) => list.length));
+    const availableIndices = Array.from(
+      {length: count},
+      (_, index) => index,
+    ).filter((index) => page.players.some((list) => !!list[index]));
+    if (cursor && !/^0:\d{1,6}$/.test(cursor))
       throw new Error('Invalid episode cursor');
-    const [offset = 0, start = 0] = (cursor ?? '0:0').split(':').map(Number);
-    const section = sections[offset];
-    if (!section) return {items: [], nextCursor: null};
-    const {players} = await this.seasonPage(context, mediaId, section.path);
-    const count = Math.max(...players.map((list) => list.length));
-    const season = Number(/saison(\d+)/.exec(section.path)?.[1] ?? offset + 1);
+    const start = Number(cursor?.split(':')[1] ?? 0);
+    const season = Number(
+      /saison(\d+)/.exec(selected.id)?.[1] ??
+        seasons.findIndex((item) => item.id === selected.id) + 1,
+    );
     return {
-      items: Array.from(
-        {length: Math.min(100, Math.max(0, count - start))},
-        (_, index) => ({
-          id: `${section.path}#${start + index + 1}`,
-          title: `${section.title} / Episode ${start + index + 1}`,
-          season,
-          number: start + index + 1,
-        }),
-      ),
+      items: availableIndices.slice(start, start + 100).map((index) => ({
+        id: `${path}#${index + 1}`,
+        title: `Episode ${index + 1}`,
+        season,
+        number: index + 1,
+      })),
       nextCursor:
-        start + 100 < count
-          ? `${offset}:${start + 100}`
-          : offset + 1 < sections.length
-          ? `${offset + 1}:0`
-          : null,
+        start + 100 < availableIndices.length ? `0:${start + 100}` : null,
+      seasons: seasons.map((item) => ({id: item.id, title: item.title})),
+      versions: languages.map((id) => ({id, label: id.toUpperCase()})),
+      selectedSeasonId: selected.id,
+      selectedVersion: version,
+      total: availableIndices.length,
     };
   }
   async resolveSources(
@@ -448,7 +522,7 @@ export class AnimeSamaPlugin implements RemoteProvider {
           result.push({
             id: `player-${index}`,
             label: `Lecteur ${index + 1}`,
-            language: 'ja',
+            language: /\/vf\d*$/.test(seasonPath) ? 'fr' : 'ja',
             ...source,
           });
           return result; // Match the API: return a supported source before slow fallbacks exhaust the native deadline.

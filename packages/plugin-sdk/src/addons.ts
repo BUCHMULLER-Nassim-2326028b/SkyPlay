@@ -6,6 +6,7 @@ import type {
   RemoteMedia,
   RemoteEpisodePage,
   RemotePlaybackSource,
+  EpisodeSelection,
 } from './index';
 
 /** API available to installed code. Calls run synchronously on the add-on worker. */
@@ -29,7 +30,7 @@ export interface AddonEntrypoint {
   filters?(): CatalogFilters;
   search(args: {query: string; cursor?: string}): RemoteCatalogPage;
   details(args: {mediaId: string}): RemoteMedia;
-  episodes(args: {mediaId: string; cursor?: string}): RemoteEpisodePage;
+  episodes(args: {mediaId: string; cursor?: string; selection?: EpisodeSelection}): RemoteEpisodePage;
   sources(args: {mediaId: string; episodeId?: string}): RemotePlaybackSource[];
 }
 
@@ -43,6 +44,7 @@ export const AddonManifestSchema = z.object({
   catalogQuery: z.boolean().optional(),
   globalGenres: z.array(z.string().min(1).max(50)).max(12).optional(),
   scopedGenres: z.boolean().optional(),
+  episodeSelection: z.boolean().optional(),
   domains: z
     .array(
       z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/),

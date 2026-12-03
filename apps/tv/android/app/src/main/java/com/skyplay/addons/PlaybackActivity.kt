@@ -30,6 +30,7 @@ class PlaybackActivity : Activity() {
   }
   private var player: ExoPlayer? = null
   private lateinit var view: PlayerView
+  private lateinit var controls: SkyPlayPlaybackControls
   private lateinit var retry: Button
   private lateinit var source: JSONObject
   private var position = 0L
@@ -40,10 +41,12 @@ class PlaybackActivity : Activity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     position = savedInstanceState?.getLong("position") ?: 0L
     playWhenReady = savedInstanceState?.getBoolean("playing") ?: true
-    view = PlayerView(this).apply { useController = true; isFocusable = true; isSoundEffectsEnabled = false; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) }
+    view = PlayerView(this).apply { useController = false; isFocusable = true; isSoundEffectsEnabled = false; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) }
     retry = Button(this).apply { setText(R.string.playback_retry); visibility = android.view.View.GONE; isSoundEffectsEnabled = false; setOnClickListener { visibility = android.view.View.GONE; player?.prepare(); player?.play() } }
     val root = FrameLayout(this)
     root.addView(view, FrameLayout.LayoutParams(-1, -1))
+    controls = SkyPlayPlaybackControls(this, source.optString("title", source.getString("label")), source.getString("label"))
+    root.addView(controls, FrameLayout.LayoutParams(-1, -1))
     root.addView(retry, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     root.viewTreeObserver.addOnGlobalLayoutListener { com.skyplay.audio.DefaultSoundGuard.silenceTree(root) }
     setContentView(root)
@@ -55,6 +58,7 @@ class PlaybackActivity : Activity() {
     val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(30000).setDefaultRequestProperties(headers).setAllowCrossProtocolRedirects(false)
     player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(http)).build().also { playback ->
       view.player = playback
+      controls.attach(playback)
       playback.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
       playback.setHandleAudioBecomingNoisy(true)
       playback.addListener(object : Player.Listener { override fun onPlayerError(error: PlaybackException) {
@@ -65,7 +69,7 @@ class PlaybackActivity : Activity() {
       playback.setMediaItem(MediaItem.Builder().setUri(source.getString("url")).setMimeType(if (source.getString("format") == "hls") MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4).build())
       playback.seekTo(position); playback.playWhenReady = playWhenReady; playback.prepare()
     }
-    view.requestFocus()
+    controls.showControls()
   }
   override fun onSaveInstanceState(outState: Bundle) {
     outState.putLong("position", player?.currentPosition ?: position)
@@ -74,11 +78,12 @@ class PlaybackActivity : Activity() {
   }
   override fun onStop() {
     player?.let { position = it.currentPosition; playWhenReady = it.playWhenReady; it.release() }
+    if (::controls.isInitialized) controls.attach(null)
     if (::view.isInitialized) view.player = null
     player = null; super.onStop()
   }
   override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-    if (::view.isInitialized && view.dispatchKeyEvent(event)) return true
+    if (::controls.isInitialized && controls.handleKey(event)) return true
     val direction = when (event.keyCode) {
       android.view.KeyEvent.KEYCODE_DPAD_LEFT -> android.view.View.FOCUS_LEFT
       android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> android.view.View.FOCUS_RIGHT

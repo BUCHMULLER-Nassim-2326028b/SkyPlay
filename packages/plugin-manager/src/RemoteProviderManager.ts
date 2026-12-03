@@ -7,12 +7,14 @@ import {
   RemoteSourcesSchema,
   CatalogQuerySchema,
   CatalogFiltersSchema,
+  EpisodeSelectionSchema,
 } from '@skyplay/plugin-sdk';
 import type {
   ProviderHttp,
   RemoteProvider,
   RequestContext,
   CatalogQuery,
+  EpisodeSelection,
 } from '@skyplay/plugin-sdk';
 
 type Entry = {
@@ -207,10 +209,10 @@ export class RemoteProviderManager {
       return media;
     });
   }
-  episodes(id: string, signal: AbortSignal, mediaId: string, cursor?: string) {
+  episodes(id: string, signal: AbortSignal, mediaId: string, cursor?: string, selection?: EpisodeSelection) {
     return this.call(id, signal, async (provider, context) =>
       RemoteEpisodePageSchema.parse(
-        await provider.getEpisodes(context, mediaId, cursor),
+        await provider.getEpisodes(context, mediaId, cursor, selection ? EpisodeSelectionSchema.parse(selection) : undefined),
       ),
     );
   }

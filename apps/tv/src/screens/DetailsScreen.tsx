@@ -1,10 +1,11 @@
 import {mediaMetadata} from '../components/mediaMetadata';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   TVFocusGuideView,
   View,
@@ -14,6 +15,8 @@ import type {
   Media,
   MediaEpisode,
   PlaybackSource,
+  RemoteEpisodePage,
+  EpisodeSelection,
 } from '@skyplay/plugin-sdk';
 import {
   Fade,
@@ -116,7 +119,15 @@ export function DetailsScreen({
   const resolutionTrigger = useRef('detail-primary');
   const [episodeCursor, setEpisodeCursor] = useState<string | null>(null);
   const sourceRequest = useRef(0);
-  const remoteError = (error: unknown) => error instanceof Error && error.message.includes('HTTP_403') ? fr.readerBlocked : error instanceof Error && error.message.includes('ADDON_TIMEOUT') ? fr.readerTimeout : fr.readerUnavailable;
+  const episodeRequest = useRef(0);
+  const episodeController = useRef<AbortController | null>(null);
+  const [episodeInfo, setEpisodeInfo] = useState<RemoteEpisodePage>();
+  const [episodesLoading, setEpisodesLoading] = useState(false);
+  const [chosenSeason, setChosenSeason] = useState<string>();
+  const [chosenVersion, setChosenVersion] = useState<string>();
+  const seasonList = useRef<ScrollView>(null);
+  const [episodeViewportHeight, setEpisodeViewportHeight] = useState(320);
+  const remoteError = useCallback((error: unknown) => error instanceof Error && error.message.includes('HTTP_403') ? fr.readerBlocked : error instanceof Error && error.message.includes('ADDON_TIMEOUT') ? fr.readerTimeout : fr.readerUnavailable, []);
   const episodes = item.episodes ?? [];
   const hasEpisodes = item.type === 'series' && (episodes.length > 0 || !!item.addonId);
   const [activeEpisodeId, setActiveEpisodeId] = useState(episodes[0]?.id);
@@ -129,6 +140,25 @@ export function DetailsScreen({
   const pickerRef = useRef<PickerTarget | null>(null);
   const [notice, setNotice] = useState<string>();
 
+  const loadEpisodes = useCallback(async (selection?: EpisodeSelection, cursor?: string) => {
+    if (!initialItem.addonId || !available) return;
+    episodeController.current?.abort();
+    const controller = new AbortController(); episodeController.current = controller;
+    const request = ++episodeRequest.current;
+    setEpisodesLoading(true); setNotice(undefined);
+    if (!cursor) {
+      setItem(old => ({...old, episodes: []})); setEpisodeCursor(null); setActiveEpisodeId(undefined);
+      if (selection?.seasonId) setChosenSeason(selection.seasonId);
+      if (selection?.version) setChosenVersion(selection.version);
+    }
+    try {
+      const page = await addons.episodes(initialItem.addonId, initialItem.id, cursor, selection, controller.signal);
+      if (request !== episodeRequest.current || controller.signal.aborted) return;
+      setEpisodeInfo(page); setChosenSeason(page.selectedSeasonId); setChosenVersion(page.selectedVersion); setEpisodeCursor(page.nextCursor);
+      setItem(old => ({...old, episodes: [...(cursor ? old.episodes ?? [] : []), ...page.items.map(episode => ({...episode, durationMinutes: episode.durationMinutes ?? null}))]}));
+    } catch (error) {if (request === episodeRequest.current && !controller.signal.aborted) setNotice(remoteError(error));}
+    finally {if (request === episodeRequest.current) {setEpisodesLoading(false); episodeController.current = null;}}
+  }, [initialItem.addonId, initialItem.id, available, remoteError]);
   useEffect(() => {
     if (!initialItem.addonId || !available) return;
     let active = true;
@@ -138,17 +168,13 @@ export function DetailsScreen({
       const next = addonMedia(id, details);
       setItem(old => ({...old, ...next, type: old.type, artwork: next.artwork ?? old.artwork, episodes: old.episodes}));
     }).catch(() => {});
-    if (initialItem.type === 'series') addons.episodes(id, initialItem.id).then(page => {
-      if (!active) return;
-      setItem(old => ({...old, episodes: page.items.map(episode => ({...episode, durationMinutes: episode.durationMinutes ?? null}))}));
-      setEpisodeCursor(page.nextCursor);
-    }).catch(error => {if (active) setNotice(remoteError(error));});
-    const invalidate = () => {sourceRequest.current++; resolution.current?.abort(); resolution.current = null;};
+    if (initialItem.type === 'series') loadEpisodes();
+    const invalidate = () => {episodeRequest.current++; episodeController.current?.abort(); sourceRequest.current++; resolution.current?.abort(); resolution.current = null;};
     return () => {active = false; invalidate();};
-  }, [initialItem, available]);
+  }, [initialItem, available, loadEpisodes]);
   const playSource = async (source: PlaybackSource) => {
     if (source.kind !== 'remote') return;
-    try {await addons.play(source);} catch (error) {setNotice(remoteError(error));}
+    try {const {id, label, url, format, referer, language, quality} = source; await addons.play({id, label, url, format, referer, language, quality}, item.title);} catch (error) {setNotice(remoteError(error));}
   };
   const sourcesFor = (episode?: MediaEpisode) =>
     episode?.sources?.length ? episode.sources : item.sources;
@@ -287,7 +313,7 @@ export function DetailsScreen({
       <View style={styles.metaRow}>
         <Copy style={styles.meta}>
           {mediaMetadata(item, true)}
-          {episodes.length > 0 && ` · ${fr.episodeCount(episodes.length)}`}
+          {episodes.length > 0 && ` · ${episodesLoading ? fr.episodesLoading : fr.episodeCount(episodeInfo?.total ?? episodes.length)}`}
           {!item.addonId && ` · ${fr.demoContent}`}
         </Copy>
       </View>
@@ -388,26 +414,38 @@ export function DetailsScreen({
         </MetroTile>
         <View style={styles.episodesHeading}>
           <Copy lines={1} style={styles.episodesTitle}>
-            {item.title} · {fr.seasonLabel(activeEpisode?.season ?? 1)}
+            {item.title} / {episodeInfo?.seasons?.find(season => season.id === chosenSeason)?.title ?? fr.seasonLabel(activeEpisode?.season ?? 1)}
           </Copy>
           <Copy style={styles.episodesCount}>
-            {fr.episodeCount(episodes.length)}
+            {episodesLoading ? fr.episodesLoading : fr.episodeCount(episodeInfo?.total ?? episodes.length)}
           </Copy>
         </View>
       </View>
+      {!!episodeInfo?.seasons?.length && <ScrollView ref={seasonList} horizontal focusable={false} style={styles.seasonChoices} contentContainerStyle={styles.seasonContent}>
+        {episodeInfo.seasons.map((season, index) => <MetroTile key={season.id} id={`season-${season.id}`} variant="control" selected={chosenSeason === season.id}
+          label={season.title} style={[styles.seasonChoice, chosenSeason === season.id && styles.selectedChoice]}
+          onFocused={() => seasonList.current?.scrollTo({x: Math.max(0, index * 168 - 168), animated: false})}
+          onPress={() => {if (!resolving && chosenSeason !== season.id) {setChosenVersion(undefined); setEpisodeInfo(old => old ? {...old, versions: [], total: undefined, selectedVersion: undefined} : old); loadEpisodes({seasonId: season.id});}}}><Copy lines={1}>{season.title}</Copy></MetroTile>)}
+      </ScrollView>}
+      {!!episodeInfo?.versions?.length && <View style={styles.versionChoices}>
+        {episodeInfo.versions.map(version => <MetroTile key={version.id} id={`version-${version.id}`} variant="control" selected={chosenVersion === version.id}
+          label={version.label} style={[styles.versionChoice, chosenVersion === version.id && styles.selectedChoice]}
+          onPress={() => {if (!resolving && chosenVersion !== version.id) loadEpisodes({seasonId: chosenSeason, version: version.id});}}><Copy>{version.label}</Copy></MetroTile>)}
+      </View>}
+      {episodesLoading && <View style={styles.episodeLoading}><ActivityIndicator color={theme.colors.accent} /><Copy>{fr.episodesLoading}</Copy></View>}
+      {!episodesLoading && !episodes.length && <Copy style={styles.episodesEmpty}>{notice ? '' : fr.episodesUnavailable}</Copy>}
+      <View style={{flex: 1, minHeight: 0}} onLayout={event => {
+        const height = Math.floor(event.nativeEvent.layout.height);
+        if (height > 0) setEpisodeViewportHeight(previous => previous === height ? previous : height);
+      }}>
       <FlatList
         data={episodes}
         keyExtractor={episode => episode.id}
-        style={styles.episodesList}
+        style={[styles.episodesList, {height: episodeViewportHeight, flex: 0}]}
         contentContainerStyle={styles.episodesListContent}
         removeClippedSubviews={false}
-        ListFooterComponent={episodeCursor && item.addonId ? <MetroTile id="episodes-more" variant="control" label={fr.episodesMore} style={styles.actionRow} onPress={async () => {
-          if (remoteBusy) return;
-          const request = ++sourceRequest.current; setRemoteBusy(true);
-          try {const page = await addons.episodes(item.addonId!, item.id, episodeCursor); if (request !== sourceRequest.current) return;
-            setItem(old => ({...old, episodes: [...(old.episodes ?? []), ...page.items.filter(episode => !(old.episodes ?? []).some(existing => existing.id === episode.id)).map(episode => ({...episode, durationMinutes: episode.durationMinutes ?? null}))]})); setEpisodeCursor(page.nextCursor);
-          } catch(error) {if (request === sourceRequest.current) setNotice(remoteError(error));}
-          finally {if (request === sourceRequest.current) setRemoteBusy(false);}
+        ListFooterComponent={episodeCursor && item.addonId ? <MetroTile id="episodes-more" variant="control" label={fr.episodesMore} style={styles.actionRow} onPress={() => {
+          if (!episodesLoading && !resolving) loadEpisodes({seasonId: chosenSeason, version: chosenVersion}, episodeCursor);
         }}><Copy>{fr.episodesMore}</Copy></MetroTile> : null}
         renderItem={({ item: episode }) => {
           const epSources = sourcesFor(episode);
@@ -434,7 +472,7 @@ export function DetailsScreen({
                 </View>
                 <View style={styles.episodeBody}>
                   <Copy lines={1} style={styles.episodeRowTitle}>
-                    {episode.number}. {episode.title}
+                    {item.addonId ? fr.episodeTitle(episode.number) : `${episode.number}. ${episode.title}`}
                   </Copy>
                   {episode.description && (
                     <Copy lines={2} style={styles.episodeRowDesc}>
@@ -457,6 +495,7 @@ export function DetailsScreen({
           );
         }}
       />
+      </View>
       {notice && (
         <View
           testID="detail-notice"
@@ -648,6 +687,14 @@ export function SourcePicker({
 }
 
 const styles = StyleSheet.create({
+  seasonChoices: {height: 52, maxHeight: 52, flexGrow: 0, marginBottom: 8},
+  seasonContent: {gap: 8, paddingHorizontal: 8},
+  seasonChoice: {width: 160, height: 44, padding: 12, backgroundColor: theme.colors.surface},
+  versionChoices: {flexDirection: 'row', gap: 8, marginBottom: 12, paddingHorizontal: 8},
+  versionChoice: {height: 40, minWidth: 100, padding: 10, backgroundColor: theme.colors.surface},
+  selectedChoice: {borderBottomWidth: 2, borderBottomColor: theme.colors.accent},
+  episodeLoading: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12},
+  episodesEmpty: {padding: 20, color: theme.colors.muted},
   resolutionOverlay: {...StyleSheet.absoluteFillObject, backgroundColor: theme.colors.background, justifyContent: 'center', alignItems: 'center', zIndex: 100},
   resolutionContent: {alignItems: 'center', gap: 20, maxWidth: 650},
   resolutionTitle: {fontSize: 32, fontWeight: '300'},

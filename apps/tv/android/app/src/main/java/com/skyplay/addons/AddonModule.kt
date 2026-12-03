@@ -48,7 +48,7 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
   @ReactMethod fun cancelRequest(requestId: String) {
     main.post {
       cancellations.remove(requestId)?.invoke()
-      context.startService(Intent(context, AddonService::class.java).setAction("cancel").putExtra("requestId", requestId))
+      try { context.startService(Intent(context, AddonService::class.java).setAction("cancel").putExtra("requestId", requestId)) } catch (_: Exception) { /* A stopped/background host still rejects the JS request. */ }
     }
   }
   @ReactMethod fun invokeRequest(id: String, method: String, arguments: String, requestId: String, promise: Promise) = dispatch(id, method, arguments, requestId, promise)
@@ -60,7 +60,7 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
       val receiver = object : ResultReceiver(main) {
         override fun onReceiveResult(code: Int, data: Bundle?) {
           if (completed) return
-          if (code == 2) { main.removeCallbacks(timeout); main.postDelayed(timeout, if (method == "sources") 190000L else 30000L); return }
+          if (code == 2) { main.removeCallbacks(timeout); main.postDelayed(timeout, if (method == "sources") 190000L else if (method == "episodes") 70000L else 30000L); return }
           completed = true; main.removeCallbacks(timeout); cancellations.remove(requestId)
           if (code == 0 && AddonStore(context).enabled(id)) promise.resolve(data?.getString("result"))
           else {val code = data?.getString("error") ?: "ADDON_ERROR"; promise.reject(code, code)}

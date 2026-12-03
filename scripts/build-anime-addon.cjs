@@ -66,7 +66,7 @@ modules.provider=(function(){var exports={};\n${compile(
 var provider=new modules.provider.AnimeSamaPlugin();
 var context={signal:{aborted:false},locale:'fr'};
 provider.initialize({signal:context.signal,locale:'fr',instanceId:'org.skyplay.anime-sama',http:{getText:function(url,signal,options){return skyplay.http.get(url,options);}}});
-var addon={filters:function(){return provider.getFilters(context);},catalog:function(args){return provider.getCatalogPage(context,args.cursor,args.query);},search:function(args){return provider.search(context,args.query,args.cursor);},details:function(args){return provider.getDetails(context,args.mediaId);},episodes:function(args){return provider.getEpisodes(context,args.mediaId,args.cursor);},sources:function(args){return provider.resolveSources(context,args.mediaId,args.episodeId);}};
+var addon={filters:function(){return provider.getFilters(context);},catalog:function(args){return provider.getCatalogPage(context,args.cursor,args.query);},search:function(args){return provider.search(context,args.query,args.cursor);},details:function(args){return provider.getDetails(context,args.mediaId);},episodes:function(args){return provider.getEpisodes(context,args.mediaId,args.cursor,args.selection);},sources:function(args){return provider.resolveSources(context,args.mediaId,args.episodeId);}};
 `;
 fs.writeFileSync(path.join(destination, 'index.js'), bootstrap);
 fs.writeFileSync(
@@ -76,11 +76,12 @@ fs.writeFileSync(
       id: 'org.skyplay.anime-sama',
       apiVersion: 1,
       name: 'Anime-Sama',
-      version: '0.3.0',
+      version: '0.4.0',
       category: 'video',
       catalogQuery: true,
       globalGenres: ['Anime'],
       scopedGenres: true,
+      episodeSelection: true,
       license: 'GPL-3.0-only',
       domains: ['anime-sama.to', ...domains],
       dependencies: [],

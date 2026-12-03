@@ -93,6 +93,11 @@ export const RemoteEpisodePageSchema = z
         'Duplicate episode IDs',
       ),
     nextCursor: z.string().min(1).max(512).nullable(),
+    seasons: z.array(z.object({id: z.string().min(1).max(90), title: z.string().min(1).max(150)}).strict()).max(150).optional(),
+    versions: z.array(z.object({id: z.string().min(1).max(12), label: z.string().min(1).max(30)}).strict()).max(16).optional(),
+    selectedSeasonId: z.string().min(1).max(90).optional(),
+    selectedVersion: z.string().min(1).max(12).optional(),
+    total: z.number().int().nonnegative().optional(),
   })
   .strict();
 export const RemoteSourcesSchema = z
@@ -104,6 +109,8 @@ export const RemoteSourcesSchema = z
   );
 export type RemoteManifest = z.infer<typeof RemoteManifestSchema>;
 export type RemoteEpisodePage = z.infer<typeof RemoteEpisodePageSchema>;
+export const EpisodeSelectionSchema = z.object({seasonId: z.string().min(1).max(90).optional(), version: z.string().regex(/^[a-z][a-z0-9]{0,11}$/).optional()}).strict();
+export type EpisodeSelection = z.infer<typeof EpisodeSelectionSchema>;
 export interface ProviderHttp {
   getText(
     url: string,
@@ -122,6 +129,7 @@ export interface RemoteProvider extends RemoteCatalogProvider {
     context: RequestContext,
     mediaId: string,
     cursor?: string,
+    selection?: EpisodeSelection,
   ): Promise<RemoteEpisodePage>;
   resolveSources(
     context: RequestContext,
