@@ -1,6 +1,7 @@
 import {HttpsUrlSchema} from './urls';
 export {HttpsUrlSchema} from './urls';
 import {z} from 'zod';
+import type {CatalogQuery, CatalogFilters} from './catalogQuery';
 
 /** v0.1 intentionally accepts only the contract implemented by this slice. */
 export const SDK_VERSION = '0.1.0';
@@ -11,6 +12,7 @@ export const RemoteMediaSchema = z
     id: z.string().min(1).max(120),
     title: z.string().min(1).max(150),
     type: z.enum(['movie', 'series']),
+    mediaTypes: z.array(z.enum(['movie', 'series'])).min(1).max(2).optional(),
     year: z.number().int().min(1888).max(2200).optional(),
     durationMinutes: z.number().int().positive().optional(),
     genres: z.array(z.string().max(50)).max(12),
@@ -48,7 +50,9 @@ export interface RemoteCatalogProvider {
   getCatalogPage(
     context: RequestContext,
     cursor?: string,
+    query?: CatalogQuery,
   ): Promise<RemoteCatalogPage>;
+  getFilters?(context: RequestContext): Promise<CatalogFilters>;
   search(
     context: RequestContext,
     query: string,
@@ -179,6 +183,7 @@ export const MediaSchema = z.object({
   id: z.string().min(1).max(120),
   title: z.string().min(1).max(150),
   type: z.enum(['movie', 'series']),
+  mediaTypes: z.array(z.enum(['movie', 'series'])).min(1).max(2).optional(),
   year: z.number().int().min(1888).max(2200).nullable(),
   durationMinutes: z.number().int().positive().nullable(),
   genres: z.array(z.string().max(50)).max(12),
@@ -272,3 +277,5 @@ export type Plugin = SkyPlayPlugin &
 export {AddonManifestSchema, RepositorySchema} from './addons';
 export type {InstalledAddon} from './addons';
 export type {AddonHost, AddonEntrypoint} from './addons';
+export {CatalogQuerySchema, CatalogFiltersSchema} from './catalogQuery';
+export type {CatalogQuery, CatalogFilters} from './catalogQuery';

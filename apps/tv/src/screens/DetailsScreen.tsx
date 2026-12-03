@@ -1,6 +1,7 @@
 import {mediaMetadata} from '../components/mediaMetadata';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   FlatList,
   Pressable,
@@ -110,9 +111,12 @@ export function DetailsScreen({
 }) {
   const [item, setItem] = useState(initialItem);
   const [remoteBusy, setRemoteBusy] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const resolution = useRef<AbortController | null>(null);
+  const resolutionTrigger = useRef('detail-primary');
   const [episodeCursor, setEpisodeCursor] = useState<string | null>(null);
   const sourceRequest = useRef(0);
-  const remoteError = (error: unknown) => error instanceof Error && error.message.includes('HTTP_403') ? fr.readerBlocked : fr.readerUnavailable;
+  const remoteError = (error: unknown) => error instanceof Error && error.message.includes('HTTP_403') ? fr.readerBlocked : error instanceof Error && error.message.includes('ADDON_TIMEOUT') ? fr.readerTimeout : fr.readerUnavailable;
   const episodes = item.episodes ?? [];
   const hasEpisodes = item.type === 'series' && (episodes.length > 0 || !!item.addonId);
   const [activeEpisodeId, setActiveEpisodeId] = useState(episodes[0]?.id);
@@ -132,14 +136,15 @@ export function DetailsScreen({
     addons.details(id, initialItem.id).then(details => {
       if (!active) return;
       const next = addonMedia(id, details);
-      setItem(old => ({...old, ...next, artwork: next.artwork ?? old.artwork, episodes: old.episodes}));
+      setItem(old => ({...old, ...next, type: old.type, artwork: next.artwork ?? old.artwork, episodes: old.episodes}));
     }).catch(() => {});
     if (initialItem.type === 'series') addons.episodes(id, initialItem.id).then(page => {
       if (!active) return;
       setItem(old => ({...old, episodes: page.items.map(episode => ({...episode, durationMinutes: episode.durationMinutes ?? null}))}));
       setEpisodeCursor(page.nextCursor);
     }).catch(error => {if (active) setNotice(remoteError(error));});
-    return () => {active = false; sourceRequest.current++;};
+    const invalidate = () => {sourceRequest.current++; resolution.current?.abort(); resolution.current = null;};
+    return () => {active = false; invalidate();};
   }, [initialItem, available]);
   const playSource = async (source: PlaybackSource) => {
     if (source.kind !== 'remote') return;
@@ -198,13 +203,15 @@ export function DetailsScreen({
     if (item.addonId) {
       if (remoteBusy) return;
       const request = ++sourceRequest.current;
-      setRemoteBusy(true); setNotice(undefined);
+      const controller = new AbortController(); resolution.current = controller; resolutionTrigger.current = triggerId;
+      setRemoteBusy(true); setResolving(true); setNotice(undefined);
+      onRestoreFocus?.('detail-resolve-cancel');
       try {
-        const result = await addons.sources(item.addonId, item.id, episode?.id);
+        const result = await addons.sources(item.addonId, item.id, episode?.id, controller.signal);
         if (request !== sourceRequest.current) return;
         candidateSources = result.map(source => ({...source, kind: 'remote' as const}));
       } catch (error) {if (request === sourceRequest.current) setNotice(remoteError(error)); return;}
-      finally {if (request === sourceRequest.current) setRemoteBusy(false);}
+      finally {if (request === sourceRequest.current) {resolution.current = null; setRemoteBusy(false); setResolving(false); onRestoreFocus?.(triggerId);}}
     }
     if (!candidateSources.length) {setNotice(item.addonId ? fr.readerUnavailable : fr.noSources); return;}
     const targetTitle = episode
@@ -236,6 +243,10 @@ export function DetailsScreen({
     );
   };
 
+  const cancelResolution = () => {
+    sourceRequest.current++; resolution.current?.abort(); resolution.current = null;
+    setRemoteBusy(false); setResolving(false); onRestoreFocus?.(resolutionTrigger.current);
+  };
   const closeEpisodes = () => {
     hasSwitchedView.current = true;
     setView('overview');
@@ -245,6 +256,7 @@ export function DetailsScreen({
   useEffect(() => {
     if (!backHandlerRef) return;
     backHandlerRef.current = () => {
+      if (resolution.current) {playInterfaceSound('back'); cancelResolution(); return true;}
       if (pickerTarget) {
         playInterfaceSound('back');
         closePicker(true);
@@ -344,7 +356,7 @@ export function DetailsScreen({
           </View>
         </MetroTile>
       </View>
-      {remoteBusy && <Copy>{fr.readerResolving}</Copy>}
+
       {notice && (
         <View testID="detail-notice" style={styles.noticeBox}>
           <Copy lines={3} style={styles.notice}>
@@ -462,9 +474,9 @@ export function DetailsScreen({
     <View testID="standalone-detail" style={styles.layout}>
       <View
         style={styles.stage}
-        pointerEvents={pickerTarget ? 'none' : 'auto'}
+        pointerEvents={pickerTarget || resolving ? 'none' : 'auto'}
         importantForAccessibility={
-          pickerTarget ? 'no-hide-descendants' : 'auto'
+          pickerTarget || resolving ? 'no-hide-descendants' : 'auto'
         }
       >
         {view === 'episodes' && hasEpisodes ? (
@@ -491,6 +503,14 @@ export function DetailsScreen({
           overviewBody
         )}
       </View>
+      {resolving && <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.resolutionOverlay}>
+        <View testID="reader-loading" style={styles.resolutionContent} accessibilityLiveRegion="polite">
+          <ActivityIndicator size="large" color={theme.colors.accent} />
+          <Copy style={styles.resolutionTitle}>{fr.readerResolving}</Copy>
+          <Copy style={styles.resolutionHint}>{fr.readerWait}</Copy>
+          <MetroTile id="detail-resolve-cancel" variant="control" label={fr.readerCancel} onPress={cancelResolution} style={styles.resolutionCancel}><Copy>{fr.readerCancel}</Copy></MetroTile>
+        </View>
+      </TVFocusGuideView>}
     </View>
   );
 }
@@ -628,6 +648,11 @@ export function SourcePicker({
 }
 
 const styles = StyleSheet.create({
+  resolutionOverlay: {...StyleSheet.absoluteFillObject, backgroundColor: theme.colors.background, justifyContent: 'center', alignItems: 'center', zIndex: 100},
+  resolutionContent: {alignItems: 'center', gap: 20, maxWidth: 650},
+  resolutionTitle: {fontSize: 32, fontWeight: '300'},
+  resolutionHint: {fontSize: 18, color: theme.colors.muted, textAlign: 'center'},
+  resolutionCancel: {height: 48, minWidth: 180, padding: 14, alignItems: 'center', backgroundColor: theme.colors.surface},
   backdropRoot: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: theme.colors.background,

@@ -5,11 +5,14 @@ import {
   RemoteManifestSchema,
   RemoteMediaSchema,
   RemoteSourcesSchema,
+  CatalogQuerySchema,
+  CatalogFiltersSchema,
 } from '@skyplay/plugin-sdk';
 import type {
   ProviderHttp,
   RemoteProvider,
   RequestContext,
+  CatalogQuery,
 } from '@skyplay/plugin-sdk';
 
 type Entry = {
@@ -173,12 +176,18 @@ export class RemoteProviderManager {
       lifetime.removeEventListener('abort', abort);
     }
   }
-  catalog(id: string, signal: AbortSignal, cursor?: string) {
+  catalog(id: string, signal: AbortSignal, cursor?: string, query?: CatalogQuery) {
     return this.call(id, signal, async (provider, context) =>
       RemoteCatalogPageSchema.parse(
-        await provider.getCatalogPage(context, cursor),
+        await provider.getCatalogPage(context, cursor, query ? CatalogQuerySchema.parse(query) : undefined),
       ),
     );
+  }
+  filters(id: string, signal: AbortSignal) {
+    return this.call(id, signal, async (provider, context) => {
+      if (!provider.getFilters) throw new Error('Provider filters unavailable');
+      return CatalogFiltersSchema.parse(await provider.getFilters(context));
+    });
   }
   search(id: string, signal: AbortSignal, query: string, cursor?: string) {
     if (!query.trim() || query.length > 200)

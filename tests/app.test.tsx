@@ -554,6 +554,11 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('Anime-Sama appears in video services and SkyPlay Studio is the only demo service', async () => {
     const previous = Native.NativeModules.SkyPlayAddons;
+    const invoke = jest.fn(async (_id: string, method: string, raw: string) => {
+      const args = JSON.parse(raw);
+      if (method !== 'catalog') throw new Error('Unexpected eager request');
+      return JSON.stringify({items: [{id: 'anime-test', title: 'Anime Test', type: args.query?.mediaType ?? 'movie', genres: []}], nextCursor: '2'});
+    });
     Native.NativeModules.SkyPlayAddons = {
       list: async () =>
         JSON.stringify([
@@ -561,18 +566,19 @@ describe('TV application flows under native Jest mocks', () => {
             id: 'org.skyplay.anime-sama',
             apiVersion: 1,
             name: 'Anime-Sama',
-            version: '0.1.0',
+            version: '0.2.0',
+            catalogQuery: true,
             license: 'GPL-3.0-only',
             category: 'video',
             domains: ['anime-sama.to'],
             enabled: true,
           },
         ]),
-      invoke: async () =>
-        JSON.stringify({items: [], nextCursor: null}),
+      invoke,
     };
     try {
       await renderApp();
+      expect(invoke).toHaveBeenCalledTimes(1);
       await openCatalogPage('services');
       const serviceIds = tree.root
         .findAll(
@@ -590,9 +596,19 @@ describe('TV application flows under native Jest mocks', () => {
         pressable(tree, 'service-addon-org.skyplay.anime-sama')
           .props.onPress(),
       );
-      expect(
-        pressable(tree, 'toggle-addon-org.skyplay.anime-sama'),
-      ).toBeDefined();
+      await settle();
+      expect(tree.root.findAll(node => node.props.testID === 'service-landing').length).toBeGreaterThan(0);
+      expect(pressable(tree, 'org.skyplay.anime-sama-series-addon:org.skyplay.anime-sama/anime-test')).toBeDefined();
+      expect(pressable(tree, 'org.skyplay.mock.default/orbital')).toBeUndefined();
+      expect(invoke).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(invoke.mock.calls[1]![2])).toMatchObject({query: {mediaType: 'series', sort: 'ajout'}});
+      await act(async () => pressable(tree, 'nav-org.skyplay.anime-sama-movies').props.onPress());
+      await settle();
+      expect(JSON.parse(invoke.mock.calls[invoke.mock.calls.length - 1]![2])).toMatchObject({query: {mediaType: 'movie', sort: 'ajout'}});
+      expect(invoke).toHaveBeenCalledTimes(3);
+      expect(pressable(tree, 'toggle-addon-org.skyplay.anime-sama')).toBeUndefined();
+      await act(async () => pressable(tree, 'org.skyplay.anime-sama-movies-manage').props.onPress());
+      expect(pressable(tree, 'toggle-addon-org.skyplay.anime-sama')).toBeDefined();
     } finally {
       Native.NativeModules.SkyPlayAddons = previous;
     }

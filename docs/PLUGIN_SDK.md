@@ -1,5 +1,17 @@
 # Première extension compilée — SDK 0.1
 
+## Taxonomie des services — 0.3.0 Anime-Sama
+
+Le manifeste API 1 peut déclarer `scopedGenres: true` et `globalGenres: string[]` (12 au maximum). Le client affiche ces genres dans le catalogue général et ne demande les filtres détaillés que depuis le service. Les métadonnées `mediaTypes?: ('movie' | 'series')[]` permettent à une même œuvre de figurer dans Films et Séries. Ces champs sont validés ; ils ne changent pas la nature non isolée des extensions installées. Voir [ADR 0026](adr/0026-service-rails-scoped-genres.md).
+
+## Catalogue paginé des extensions installées — 3 décembre 2026
+
+Le manifeste API 1 peut annoncer `catalogQuery: true`. Le point d'entrée reçoit alors `catalog({cursor?, query?})` et expose `filters()`. `CatalogQuerySchema` valide recherche, type de média, types source, langues, genres, statuts, tri, bornes d'année/épisodes/chapitres et note minimale ; les bornes inversées sont refusées. `CatalogFiltersSchema` valide les valeurs du formulaire et ses limites numériques. Le gestionnaire compilé 0.2 expose aussi `catalog(id, signal, cursor?, query?)` et `filters(id, signal)`.
+
+Pour Anime-Sama, les raccourcis `/new`, `/recent`, `/top`, `/movies`, `/series` et `/catalogue` de BetterAnimeSamaApi correspondent à une requête de catalogue avec un tri ou un type. Le plugin les porte directement vers `fragment.php`, sans dépendre de l'API hébergée. `getFilters` lit le formulaire à la demande. Les images, années et durées manquantes ne sont pas inventées.
+
+L'application charge une première page d'ajouts par extension active, puis des pages filtrées au besoin. Elle ne draine plus les curseurs. Les anciens ZIP gardent le catalogue/recherche historiques ; réinstaller le paquet 0.2.0 pour activer les nouveaux paramètres. L'opération native `filters` demande un APK reconstruit. Voir [ADR 0024](adr/0024-paged-service-catalogues.md).
+
 ## Fournisseurs réels — contrat 0.2
 
 `RemoteProvider` et `RemoteManifestSchema` définissent les fournisseurs compilés réseau. `RemoteProviderManager` fournit `register`, `setEnabled`, `catalog`, `search`, `details`, `episodes`, `sources` et `dispose`. Chaque appel reçoit un signal d’annulation et valide sa réponse ; le gestionnaire borne son attente à huit secondes par défaut et rejette les résultats périmés après désactivation. Les transitions du cycle de vie sont sérialisées. Une erreur reste attachée à l’appel du fournisseur concerné.

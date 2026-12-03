@@ -2,6 +2,7 @@ import {
   AnimeSamaPlugin,
   parseCatalog,
   parsePlayers,
+  parseSections,
 } from '@skyplay/anime-sama-plugin';
 import {RemoteProviderManager} from '@skyplay/plugin-manager';
 import {readFileSync} from 'fs';
@@ -35,6 +36,23 @@ test('episode parser supports current declarative references and refuses executa
   expect(() => parsePlayers('<html>Verification</html>')).toThrow(
     'unavailable',
   );
+});
+test('mixed site titles preserve both media types and source filters do not relabel an unrelated title', () => {
+  const raw = JSON.stringify({liste: card('mixed', 'anime') .replace('</div>', '<span class="as-badge-film">Film</span></div>') + card('series-only', 'anime') + card('film-only', 'film'), total: 3});
+  expect(parseCatalog(raw, 1, 'movie').items.map(value => value.id)).toEqual(['mixed', 'film-only']);
+  expect(parseCatalog(raw, 1, 'series').items.map(value => value.id)).toEqual(['mixed', 'series-only']);
+  expect(parseCatalog(raw, 1).items[0]).toMatchObject({mediaTypes: ['series', 'movie'], genres: ['Anime']});
+});
+test('Film uses the visible badge text even when the site reuses its anime CSS class; dotted slugs remain valid', () => {
+  const raw = JSON.stringify({liste: card('2.5-title', 'anime').replace('>anime<', '>Film<'), total: 1});
+  expect(parseCatalog(raw, 1, 'movie').items[0]).toMatchObject({id: '2.5-title', type: 'movie', mediaTypes: ['movie']});
+  expect(parseCatalog(raw, 1, 'series').items).toEqual([]);
+});
+test('declared movie and special section paths are used while commented examples are ignored', () => {
+  expect(parseSections('/* panneauAnime("nom", "saison1/vostfr"); */ panneauFilm("Le film", "film/vf"); panneauAnime("Spécial", "oav/vostfr");')).toEqual([
+    {title: 'Le film', path: 'film/vf', type: 'movie'},
+    {title: 'Spécial', path: 'oav/vostfr', type: 'series'},
+  ]);
 });
 test('provider lists seasons and paginates large episode lists without running scripts', async () => {
   const plugin = new AnimeSamaPlugin();
@@ -93,6 +111,17 @@ test('provider is usable through the real SDK manager and invalid upstream respo
   expect(RemoteCatalogPageSchema.parse(result).items[0]?.id).toBe('anime');
   expect(transport.mock.calls).toHaveLength(1);
   await manager.dispose();
+});
+test('movie sections and named legacy player arrays resolve only the requested item', async () => {
+  const plugin = new AnimeSamaPlugin();
+  const signal = new AbortController().signal;
+  const getText = jest.fn(async (url: string) => url.endsWith('/film/vostfr/')
+    ? 'var epsAS=["https://example.com/movie.mp4"];'
+    : '<h1>Movie</h1><script>panneauAnime("Film", "film/vostfr");</script>');
+  await plugin.initialize({signal, locale: 'fr', instanceId: plugin.manifest.id, http: {getText}});
+  const sources = await plugin.resolveSources({signal, locale: 'fr'}, 'movie');
+  expect(sources[0]).toMatchObject({url: 'https://example.com/movie.mp4', format: 'mp4'});
+  expect(getText.mock.calls.map(call => call[0])).toEqual(['https://anime-sama.to/catalogue/movie/', 'https://anime-sama.to/catalogue/movie/film/vostfr/']);
 });
 // Optional local smoke check against files fetched from the real site. CI remains offline.
 if (process.env.SKYPLAY_ANIME_SMOKE === '1') {

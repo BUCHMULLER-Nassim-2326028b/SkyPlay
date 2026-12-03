@@ -6,6 +6,7 @@ import {PluginManager} from '@skyplay/plugin-manager';
 import {FocusScope} from '@skyplay/metro-ui';
 import {AddonsScreen} from '../apps/tv/src/screens/AddonsScreen';
 import {ExtensionsScreen} from '../apps/tv/src/screens/ExtensionsScreen';
+import {Copy} from '../apps/tv/src/components/Primitives';
 import {addons} from '../apps/tv/src/addons/client';
 
 const manifest = {
@@ -43,84 +44,49 @@ test('installable package contracts reject unsupported API versions, dependencie
     }).success,
   ).toBe(false);
 });
-test('import, explicit activation, browsing, playback and Back restore the prior selection', async () => {
-  let state: (typeof manifest)[] = [];
-  const play = jest.fn(async (_source: string) => {});
-  const invoke = jest.fn(async (_id: string, method: string) =>
-    JSON.stringify(
-      method === 'catalog'
-        ? {
-            items: [{id: 'film', title: 'Film', type: 'movie', genres: []}],
-            nextCursor: null,
-          }
-        : [
-            {
-              id: 's',
-              label: 'MP4',
-              url: 'https://example.com/video.mp4',
-              format: 'mp4',
-              referer: 'https://example.com/',
-            },
-          ],
-    ),
-  );
+test('a large permission list cannot gate activation or browse inside the manager', async () => {
+  let state: Array<typeof manifest & {category: 'video'}> = [];
+  const manyDomains = Array.from({length: 30}, (_, index) => `host${index}.example.com`);
+  const invoke = jest.fn();
   NativeModules.SkyPlayAddons = {
     list: async () => JSON.stringify(state),
     pickPackage: async () => {
-      state = [{...manifest}];
-      return JSON.stringify(manifest);
+      state = [{...manifest, category: 'video', domains: manyDomains}];
+      return JSON.stringify(state[0]);
     },
-    setEnabled: async (_id: string, enabled: boolean) => {
-      state[0]!.enabled = enabled;
-    },
+    setEnabled: async (_id: string, enabled: boolean) => {state[0]!.enabled = enabled;},
     invoke,
-    play,
   };
-  const back = {current: null as (() => boolean) | null};
+  const open = jest.fn();
   const restore = jest.fn();
-  let tree: Renderer.ReactTestRenderer;
-  await act(async () => {
-    tree = Renderer.create(
-      <FocusScope
-        memory={{current: {}}}
-        group="addons"
-        initial="addon-import"
-        direction={{current: 'down'}}
-        nativeGeometry
-        autoRestore={false}
-      >
-        <AddonsScreen restoreFocus={restore} backHandlerRef={back} />
-      </FocusScope>,
-    );
-  });
-  const button = (id: string) =>
-    tree!.root.findAll(
-      (node) => node.props.testID === id && node.props.onPress,
-    )[0]!;
+  let tree!: Renderer.ReactTestRenderer;
+  await act(async () => {tree = Renderer.create(
+    <FocusScope memory={{current: {}}} group="addons" initial="addon-import" direction={{current: 'down'}} nativeGeometry autoRestore={false}>
+      <AddonsScreen restoreFocus={restore} onOpenCatalog={open} />
+    </FocusScope>,
+  );});
+  const button = (id: string) => tree.root.findAll(node => node.props.testID === id && node.props.onPress)[0]!;
   try {
     await act(async () => button('addon-import').props.onPress());
+    expect(restore).toHaveBeenLastCalledWith('addon-toggle');
+    expect(button('addon-toggle')).toBeDefined();
     expect(button('addon-browse')).toBeUndefined();
-    expect(invoke).not.toHaveBeenCalled();
+    const page = () => tree.root.findAll(node => node.props.testID === 'domain-page')[0]!;
+    const copy = () => page().findAllByType(Copy).map(node => node.props.children);
+    expect(copy()).toEqual(manyDomains.slice(0, 6));
+    await act(async () => button('addon-domains-next').props.onPress());
+    expect(copy()).toEqual(manyDomains.slice(6, 12));
+    for (let index = 0; index < 4; index++) {
+      await act(async () => button('addon-domains-next').props.onPress());
+    }
+    expect(copy()).toEqual(manyDomains.slice(0, 6));
+    expect(button('addon-toggle')).toBeDefined();
     await act(async () => button('addon-toggle').props.onPress());
+    expect(state[0]!.enabled).toBe(true);
     await act(async () => button('addon-browse').props.onPress());
-    await act(async () => button('addon-item-0').props.onPress());
-    await act(async () => button('addon-source-0').props.onPress());
-    expect(JSON.parse(play.mock.calls[0]![0]!)).toMatchObject({
-      url: 'https://example.com/video.mp4',
-      referer: 'https://example.com/',
-    });
-    await act(async () => {
-      expect(back.current?.()).toBe(true);
-    });
-    expect(restore).toHaveBeenLastCalledWith('addon-item-0');
-    expect(button('addon-item-0')).toBeDefined();
-    await act(async () => {
-      expect(back.current?.()).toBe(true);
-    });
-    expect(restore).toHaveBeenLastCalledWith('addon-browse');
-  } finally {
-    await act(async () => tree!.unmount());
-  }
+    expect(open).toHaveBeenCalledWith(manifest.id);
+    expect(invoke).not.toHaveBeenCalled();
+  } finally {await act(async () => tree.unmount());}
 });
 test('native responses are validated and invalid playback data never reaches the player', async () => {
   const play = jest.fn();
@@ -143,7 +109,8 @@ test('installed add-ons appear as services and use their own activation lifecycl
   const id = manifest.id;
   const setAddonEnabled = jest.fn(async (_id: string, _enabled: boolean) => {});
   const openAddonCatalog = jest.fn();
-  const tree = Renderer.create(
+  let tree!: Renderer.ReactTestRenderer;
+  await act(async () => {tree = Renderer.create(
     <FocusScope
       memory={{current: {}}}
       group="extensions"
@@ -156,25 +123,27 @@ test('installed add-ons appear as services and use their own activation lifecycl
         manager={manager}
         plugins={[]}
         available={[]}
-        installedAddons={[{...manifest, enabled: true}]}
+        installedAddons={[AddonManifestSchema.parse({...manifest, enabled: true, domains: Array.from({length: 30}, (_, index) => `host${index}.example.com`)})]}
         add={async () => {}}
         setAddonEnabled={setAddonEnabled}
         openAddonCatalog={openAddonCatalog}
       />
     </FocusScope>,
-  );
+  );});
   const button = (testID: string) =>
     tree.root.findAll(
       node => node.props.testID === testID && node.props.onPress,
     )[0]!;
   try {
     expect(button(`extension-addon-${id}`)).toBeDefined();
+    await act(async () => button('service-domains-next').props.onPress());
+    expect(button(`toggle-addon-${id}`)).toBeDefined();
     await act(async () => button(`toggle-addon-${id}`).props.onPress());
     expect(setAddonEnabled).toHaveBeenCalledWith(id, false);
     await act(async () => button(`browse-addon-${id}`).props.onPress());
     expect(openAddonCatalog).toHaveBeenCalledWith(id);
   } finally {
-    tree.unmount();
+    await act(async () => tree.unmount());
     await manager.dispose();
   }
 });

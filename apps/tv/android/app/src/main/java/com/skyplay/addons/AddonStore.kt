@@ -29,6 +29,7 @@ class AddonStore(private val context: Context) {
   private fun validate(value: JSONObject): JSONObject {
     directory(value.getString("id"))
     require(value.getInt("apiVersion") == 1)
+    require(!value.has("catalogQuery") || value.get("catalogQuery") is Boolean)
     require(value.getString("version").matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
     require(value.getString("name").length in 1..80)
     require(value.getString("license").length in 1..100)
@@ -90,14 +91,16 @@ class AddonStore(private val context: Context) {
     return install(bytes.inputStream(), id, version)
   }
   companion object {
-    fun http(url: String, domains: List<String>, limit: Int = 2_000_000, referer: String? = null, cookies: java.net.CookieManager? = null): ByteArray {
+    fun http(url: String, domains: List<String>, limit: Int = 2_000_000, referer: String? = null, cookies: java.net.CookieManager? = null, connectMs: Int = 4000, readMs: Int = 4000, cancelled: () -> Boolean = { false }, connected: (HttpURLConnection) -> Unit = {}): ByteArray {
       val uri = URI(url)
       require(uri.scheme == "https" && uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) && domains.contains(uri.host))
       val addresses = java.net.InetAddress.getAllByName(uri.host)
       require(addresses.none { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress })
       val connection = uri.toURL().openConnection() as HttpURLConnection
       connection.instanceFollowRedirects = false
-      connection.connectTimeout = 4000; connection.readTimeout = 4000
+      connection.connectTimeout = connectMs; connection.readTimeout = readMs
+      connected(connection)
+      check(!cancelled())
       cookies?.get(uri, emptyMap())?.forEach { (key, values) -> connection.setRequestProperty(key, values.joinToString("; ")) }
       if (referer != null) {
         val ref = URI(referer)
@@ -110,7 +113,7 @@ class AddonStore(private val context: Context) {
         if (status != 200) throw AddonHttpException(status)
         return connection.inputStream.use { input ->
           val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
-          while (true) { val n = input.read(buffer); if (n < 0) break; require(output.size() + n <= limit); output.write(buffer, 0, n) }
+          while (true) { check(!cancelled()); val n = input.read(buffer); if (n < 0) break; require(output.size() + n <= limit); output.write(buffer, 0, n) }
           output.toByteArray()
         }
       } finally { connection.disconnect() }

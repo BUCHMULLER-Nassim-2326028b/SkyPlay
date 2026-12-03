@@ -15,8 +15,8 @@ export function exploreCatalog(
   const query = normalizeSearch(filters.query.trim());
   return items.filter(
     item =>
-      (filters.mediaType !== 'movies' || item.type === 'movie') &&
-      (filters.mediaType !== 'series' || item.type === 'series') &&
+      (filters.mediaType !== 'movies' || item.type === 'movie' || !!item.mediaTypes?.includes('movie')) &&
+      (filters.mediaType !== 'series' || item.type === 'series' || !!item.mediaTypes?.includes('series')) &&
       (filters.genre === fr.all || item.genres.includes(filters.genre)) &&
       normalizeSearch(`${item.title} ${item.genres.join(' ')}`).includes(query),
   );

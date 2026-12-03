@@ -13,6 +13,7 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
   private val worker = Executors.newSingleThreadExecutor()
   private var picker: Promise? = null
   private val main = Handler(Looper.getMainLooper())
+  private val cancellations = mutableMapOf<String, () -> Unit>()
   private val listener = object : BaseActivityEventListener() {
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
       if (requestCode != 4701) return
@@ -44,23 +45,33 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
       } catch (_: Exception) { picker = null; promise.reject("PICKER_ERROR", "No file picker available") }
     }
   }
-  @ReactMethod fun invoke(id: String, method: String, arguments: String, promise: Promise) {
+  @ReactMethod fun cancelRequest(requestId: String) {
+    main.post {
+      cancellations.remove(requestId)?.invoke()
+      context.startService(Intent(context, AddonService::class.java).setAction("cancel").putExtra("requestId", requestId))
+    }
+  }
+  @ReactMethod fun invokeRequest(id: String, method: String, arguments: String, requestId: String, promise: Promise) = dispatch(id, method, arguments, requestId, promise)
+  @ReactMethod fun invoke(id: String, method: String, arguments: String, promise: Promise) = dispatch(id, method, arguments, java.util.UUID.randomUUID().toString(), promise)
+  private fun dispatch(id: String, method: String, arguments: String, requestId: String, promise: Promise) {
     main.post {
       var completed = false
-      val timeout = Runnable { if (!completed) { completed = true; promise.reject("ADDON_TIMEOUT", "Addon timed out") } }
+      val timeout = Runnable { if (!completed) { completed = true; cancelRequest(requestId); promise.reject("ADDON_TIMEOUT", "Addon timed out") } }
       val receiver = object : ResultReceiver(main) {
         override fun onReceiveResult(code: Int, data: Bundle?) {
           if (completed) return
-          completed = true; main.removeCallbacks(timeout)
+          if (code == 2) { main.removeCallbacks(timeout); main.postDelayed(timeout, if (method == "sources") 190000L else 30000L); return }
+          completed = true; main.removeCallbacks(timeout); cancellations.remove(requestId)
           if (code == 0 && AddonStore(context).enabled(id)) promise.resolve(data?.getString("result"))
           else {val code = data?.getString("error") ?: "ADDON_ERROR"; promise.reject(code, code)}
         }
       }
+      cancellations[requestId] = { if (!completed) {completed = true; main.removeCallbacks(timeout); promise.reject("ADDON_CANCELLED", "Request cancelled")} }
       try {
         require(arguments.length <= 64000)
-        val intent = Intent(context, AddonService::class.java).putExtra("id", id).putExtra("method", method).putExtra("args", arguments).putExtra("reply", receiver)
-        context.startService(intent); main.postDelayed(timeout, 12000)
-      } catch (_: Exception) { completed = true; promise.reject("ADDON_ERROR", "Addon unavailable") }
+        val intent = Intent(context, AddonService::class.java).putExtra("id", id).putExtra("method", method).putExtra("args", arguments).putExtra("reply", receiver).putExtra("requestId", requestId)
+        context.startService(intent); main.postDelayed(timeout, 45000)
+      } catch (_: Exception) { completed = true; cancellations.remove(requestId); promise.reject("ADDON_ERROR", "Addon unavailable") }
     }
   }
   @ReactMethod fun play(source: String, promise: Promise) {
@@ -74,6 +85,7 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
   override fun invalidate() {
     context.removeActivityEventListener(listener)
     picker?.reject("CANCELLED", "Module closed"); picker = null
+    main.post { cancellations.values.toList().forEach { it() }; cancellations.clear(); context.stopService(Intent(context, AddonService::class.java)) }
     worker.shutdownNow(); super.invalidate()
   }
 }

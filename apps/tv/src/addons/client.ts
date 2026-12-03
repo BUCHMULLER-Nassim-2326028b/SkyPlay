@@ -8,7 +8,10 @@ import {
   RemoteMediaSchema,
   HttpsUrlSchema,
   AddonManifestSchema,
+  CatalogQuerySchema,
+  CatalogFiltersSchema,
 } from '@skyplay/plugin-sdk';
+import type {CatalogQuery} from '@skyplay/plugin-sdk';
 
 export { AddonManifestSchema, RepositorySchema } from '@skyplay/plugin-sdk';
 export type { InstalledAddon } from '@skyplay/plugin-sdk';
@@ -24,6 +27,8 @@ type Bridge = {
   setEnabled(id: string, enabled: boolean): Promise<void>;
   remove(id: string): Promise<void>;
   invoke(id: string, method: string, args: string): Promise<string>;
+  invokeRequest?(id: string, method: string, args: string, requestId: string): Promise<string>;
+  cancelRequest?(requestId: string): void;
   play(source: string): Promise<void>;
   cancel?(): void;
 };
@@ -33,7 +38,41 @@ function native(): Bridge {
   return module;
 }
 const listeners = new Set<() => void>();
-const changed = () => listeners.forEach(listener => listener());
+let revision = 0;
+let sequence = 0;
+let installedCache: {bridge: Bridge; revision: number; value: Promise<z.infer<typeof AddonManifestSchema>[]>} | undefined;
+const changed = () => {revision++; installedCache = undefined; responses.clear(); listeners.forEach(listener => listener());};
+async function executeRequest(id: string, method: string, args: string, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) throw new Error('ADDON_CANCELLED');
+  const bridge = native();
+  const requestId = `${Date.now()}-${++sequence}`;
+  let rejectAbort: ((error: Error) => void) | undefined;
+  const cancelled = new Promise<never>((_, reject) => {rejectAbort = reject;});
+  const abort = () => {bridge.cancelRequest?.(requestId); rejectAbort?.(new Error('ADDON_CANCELLED'));};
+  signal?.addEventListener('abort', abort, {once: true});
+  try {
+    const operation = bridge.invokeRequest ? bridge.invokeRequest(id, method, args, requestId) : bridge.invoke(id, method, args);
+    const result = await Promise.race([operation, cancelled]);
+    if (signal?.aborted) throw new Error('ADDON_CANCELLED');
+    return result;
+  } finally {signal?.removeEventListener('abort', abort);}
+}
+let responseBridge: Bridge | undefined;
+const responses = new Map<string, {expires: number; value: Promise<string>}>();
+function invoke(id: string, method: string, args: string, signal?: AbortSignal): Promise<string> {
+  const bridge = native();
+  if (bridge !== responseBridge) {responses.clear(); responseBridge = bridge;}
+  if (method === 'sources' || signal) return executeRequest(id, method, args, signal);
+  const key = `${revision}:${id}:${method}:${args}`;
+  const cached = responses.get(key);
+  if (cached && Date.now() < cached.expires) return cached.value;
+  const value = executeRequest(id, method, args);
+  const entry = {expires: Date.now() + (method === 'filters' ? 3600000 : 300000), value};
+  responses.set(key, entry);
+  if (responses.size > 32) responses.delete(responses.keys().next().value!);
+  value.catch(() => {if (responses.get(key) === entry) responses.delete(key);});
+  return value;
+}
 export const addons = {
   subscribe(listener: () => void) {listeners.add(listener); return () => {listeners.delete(listener);};},
   cancel() {
@@ -41,10 +80,15 @@ export const addons = {
     module?.cancel?.();
   },
   async list() {
-    return z
+    const bridge = native();
+    if (installedCache?.bridge === bridge && installedCache.revision === revision) return installedCache.value;
+    const value = bridge.list().then(raw => z
       .array(AddonManifestSchema)
       .max(200)
-      .parse(JSON.parse(await native().list()));
+      .parse(JSON.parse(raw)));
+    const entry = {bridge, revision, value}; installedCache = entry;
+    value.catch(() => {if (installedCache === entry) installedCache = undefined;});
+    return value;
   },
   async importZip() {
     const raw = await native().pickPackage();
@@ -68,28 +112,31 @@ export const addons = {
   async enable(id: string, enabled: boolean) {await native().setEnabled(id, enabled); changed();},
   async remove(id: string) {await native().remove(id); changed();},
   async details(id: string, mediaId: string) {
-    const result = RemoteMediaSchema.parse(JSON.parse(await native().invoke(id, 'details', JSON.stringify({mediaId}))));
+    const result = RemoteMediaSchema.parse(JSON.parse(await invoke(id, 'details', JSON.stringify({mediaId}))));
     if (result.id !== mediaId) throw new Error('ADDON_MEDIA_MISMATCH');
     return result;
   },
-  async catalog(id: string, cursor?: string) {
+  async filters(id: string) {
+    return CatalogFiltersSchema.parse(JSON.parse(await invoke(id, 'filters', '{}')));
+  },
+  async catalog(id: string, cursor?: string, query?: CatalogQuery) {
     return RemoteCatalogPageSchema.parse(
       JSON.parse(
-        await native().invoke(id, 'catalog', JSON.stringify({ cursor })),
+        await invoke(id, 'catalog', JSON.stringify({ cursor, ...(query ? {query: CatalogQuerySchema.parse(query)} : {}) })),
       ),
     );
   },
   async search(id: string, query: string, cursor?: string) {
     return RemoteCatalogPageSchema.parse(
       JSON.parse(
-        await native().invoke(id, 'search', JSON.stringify({ query, cursor })),
+        await invoke(id, 'search', JSON.stringify({ query, cursor })),
       ),
     );
   },
   async episodes(id: string, mediaId: string, cursor?: string) {
     return RemoteEpisodePageSchema.parse(
       JSON.parse(
-        await native().invoke(
+        await invoke(
           id,
           'episodes',
           JSON.stringify({ mediaId, cursor }),
@@ -97,13 +144,14 @@ export const addons = {
       ),
     );
   },
-  async sources(id: string, mediaId: string, episodeId?: string) {
+  async sources(id: string, mediaId: string, episodeId?: string, signal?: AbortSignal) {
     return RemoteSourcesSchema.parse(
       JSON.parse(
-        await native().invoke(
+        await invoke(
           id,
           'sources',
           JSON.stringify({ mediaId, episodeId }),
+          signal,
         ),
       ),
     );

@@ -6,7 +6,7 @@ export function collectionItems(
   genre?: string,
 ) {
   const eligible = items.filter(
-    item => item.type === (type === 'movies' ? 'movie' : 'series'),
+    item => item.type === (type === 'movies' ? 'movie' : 'series') || !!item.mediaTypes?.includes(type === 'movies' ? 'movie' : 'series'),
   );
   return genre
     ? eligible.filter(item => item.genres.includes(genre))

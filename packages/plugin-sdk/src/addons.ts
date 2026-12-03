@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {HttpsUrlSchema} from './urls';
+import type {CatalogQuery, CatalogFilters} from './catalogQuery';
 import type {
   RemoteCatalogPage,
   RemoteMedia,
@@ -24,7 +25,8 @@ export interface AddonHost {
   };
 }
 export interface AddonEntrypoint {
-  catalog(args: {cursor?: string}): RemoteCatalogPage;
+  catalog(args: {cursor?: string; query?: CatalogQuery}): RemoteCatalogPage;
+  filters?(): CatalogFilters;
   search(args: {query: string; cursor?: string}): RemoteCatalogPage;
   details(args: {mediaId: string}): RemoteMedia;
   episodes(args: {mediaId: string; cursor?: string}): RemoteEpisodePage;
@@ -38,6 +40,9 @@ export const AddonManifestSchema = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   license: z.string().min(1).max(100),
   category: z.enum(['video', 'live-tv', 'metadata', 'tools']).default('video'),
+  catalogQuery: z.boolean().optional(),
+  globalGenres: z.array(z.string().min(1).max(50)).max(12).optional(),
+  scopedGenres: z.boolean().optional(),
   domains: z
     .array(
       z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/),

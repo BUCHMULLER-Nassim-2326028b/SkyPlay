@@ -52,7 +52,7 @@ class PlaybackActivity : Activity() {
     super.onStart()
     if (!::view.isInitialized) return
     val headers = if (source.has("referer")) mapOf("Referer" to source.getString("referer")) else emptyMap()
-    val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(headers).setAllowCrossProtocolRedirects(false)
+    val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(15000).setReadTimeoutMs(30000).setDefaultRequestProperties(headers).setAllowCrossProtocolRedirects(false)
     player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(http)).build().also { playback ->
       view.player = playback
       playback.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)

@@ -164,8 +164,9 @@ function LibraryGrid({
       focusable={false}
       removeClippedSubviews={false}
       showsVerticalScrollIndicator={false}
-      initialNumToRender={18}
-      windowSize={5}
+      initialNumToRender={6}
+      maxToRenderPerBatch={6}
+      windowSize={3}
       contentContainerStyle={styles.grid}
       columnWrapperStyle={styles.row}
       ItemSeparatorComponent={RowSeparator}

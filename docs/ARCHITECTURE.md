@@ -1,5 +1,17 @@
 # Architecture — tranche verticale 0.1
 
+## Rails et genres des services
+
+`ServiceHubScreen` utilise le rail natif existant pour Séries, Films, Mieux notés et Sorties récentes. Ses routes de genres, listes et recherche gardent leur service ; seul le groupe actif demande sa première page. Un fournisseur avec `scopedGenres` apporte seulement ses `globalGenres` au menu général. Anime-Sama 0.3.0 y apparaît sous Anime et conserve les catégories du site dans son propre menu. Les œuvres mixtes conservent leurs deux `mediaTypes`. Voir [ADR 0026](adr/0026-service-rails-scoped-genres.md).
+
+## Gestion TV des extensions
+
+`ManagementList`, `ManagementTabs` et `DomainPermissions` partagent la disposition des écrans Extensions et Services. Les commandes précèdent les permissions, limitées à six domaines par page, et restent indépendantes de leur longueur. L'installateur ouvre le catalogue par la route commune du service. Les cartes Services du rail forment une grille, ouvrent le catalogue lorsqu'elles sont actives et proposent l'activation sinon. Voir [ADR 0025](adr/0025-tv-extension-management.md).
+
+## Catalogue à la demande
+
+Les extensions vidéo installées alimentent désormais le catalogue commun par une seule page d'ajouts à l'activation. `CatalogSession` et `usePagedCatalog` gèrent les requêtes filtrées, les curseurs par service, le cache de retour et le chargement à l'approche de la fin des listes. La recherche ne parcourt plus automatiquement toutes les pages. Le menu Genres demande les valeurs du formulaire uniquement à son ouverture. Services ouvre une collection propre au fournisseur, avec une commande de gestion distincte. Voir [ADR 0024](adr/0024-paged-service-catalogues.md), qui remplace les anciennes descriptions de redirection et de catalogue intégral.
+
 ## Répartition React et Kotlin
 
 `InterfaceAudio` précharge les sept ressources brutes avec SoundPool et suit le cycle de vie de l’activité. Les déplacements de catégorie natifs jouent leur direction ; les autres déplacements réels au D-pad jouent Select B. La première révélation animée déclenche Welcome une seule fois. Le module optionnel `SkyPlayInterfaceAudio` sert aux activations et retours React : `MetroTile` distingue Select Xbox One pour les tuiles et Select A pour les commandes, avec exclusion des gestionnaires de Back ou d’ouverture du panneau. Le thème et les Pressable désactivent les sons Android uniquement dans cette application. Voir [ADR 0017](adr/0017-interface-audio.md).

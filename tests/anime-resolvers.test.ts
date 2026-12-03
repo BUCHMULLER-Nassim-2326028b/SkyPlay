@@ -7,6 +7,7 @@ import {AnimeSamaPlugin} from '@skyplay/anime-sama-plugin';
 import type {ProviderHttp} from '@skyplay/plugin-sdk';
 
 test('resolvers extract HLS, Sendvid MP4 and relative stream paths without executing scripts', () => {
+  expect(extractStream("sources:[{file:'https://cdn.example/real.m3u8'}]; }('0',2,1,'advert'.split('|'))", 'https://ansembed.net/a')?.url).toBe('https://cdn.example/real.m3u8');
   expect(
     extractStream(
       'file: "https://cdn.example/a.m3u8?token=x"',

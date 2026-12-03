@@ -1,3 +1,5 @@
+import {ServiceHubScreen} from '../screens/ServiceHubScreen';
+import {ArtworkScope} from '../components/Artwork';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -44,7 +46,7 @@ import { CollectionScreen } from '../screens/CollectionScreen';
 import { collectionItems } from '../screens/collectionModel';
 import type { CollectionType } from '../screens/collectionModel';
 import { DiscoveryScreen } from '../screens/DiscoveryScreen';
-import { CatalogHubScreen } from '../screens/CatalogHubScreen';
+import { CatalogHubScreen, firstService } from '../screens/CatalogHubScreen';
 import type { CatalogCategory } from '../screens/CatalogHubScreen';
 import { builtInServices } from './builtInServices';
 import {
@@ -76,10 +78,13 @@ type Route =
   | { kind: 'hub'; hub: Hub }
   | { kind: 'detail'; item: CatalogItem }
   | { kind: 'guide'; channelKey?: string }
-  | { kind: 'genres'; mediaType: CollectionType }
+  | { kind: 'genres'; mediaType?: CollectionType; serviceId?: string; name?: string }
   | { kind: 'collection'; mediaType: CollectionType; genre?: string }
+  | { kind: 'service'; serviceId: string; name: string }
   | { kind: 'extensions'; tab?: 'installed' | 'available'; serviceId?: string }
-  | { kind: 'settings' | 'catalog' | 'browse' | 'addons' };
+  | { kind: 'service-list'; serviceId: string; name: string; mediaType?: CollectionType; genre?: string; sort?: 'ajout' | 'recent' | 'note' | 'titre' }
+  | { kind: 'browse'; serviceId?: string; name?: string }
+  | { kind: 'settings' | 'catalog' | 'addons' };
 const hubs = HUBS;
 const ToolsSurface = nativeToolNavigation ? NativeTools! : View;
 const keyOfRoute = (route: Route) =>
@@ -88,10 +93,12 @@ const keyOfRoute = (route: Route) =>
     : route.kind === 'detail'
     ? 'detail-' + route.item.key
     : route.kind === 'genres'
-    ? `genres-${route.mediaType}`
+    ? `genres-${route.mediaType ?? 'all'}${route.serviceId ? '-' + route.serviceId : ''}`
     : route.kind === 'collection'
     ? `collection-${route.mediaType}-${encodeURIComponent(route.genre ?? '')}`
-    : route.kind;
+    : route.kind === 'service-list' ? `service-list-${route.serviceId}-${route.mediaType ?? 'all'}-${route.genre ?? ''}-${route.sort ?? 'ajout'}`
+    : route.kind === 'browse' && route.serviceId ? `browse-${route.serviceId}`
+    : route.kind === 'service' ? `service-${route.serviceId}` : route.kind;
 
 function Clock() {
   const [time, setTime] = useState(() => new Date());
@@ -132,6 +139,7 @@ export default function SkyPlayApp() {
     enabledAddonIds,
     installedAddons,
   } = useCatalog(manager);
+  const serviceEntry = firstService(installedAddons, plugins);
   const [routes, setRoutes] = useState<Route[]>([{ kind: 'hub', hub: 'home' }]);
   const [startupEntrance] = useState(() => new StartupEntrance('home'));
   const [direction, setDirection] = useState(1);
@@ -222,7 +230,7 @@ export default function SkyPlayApp() {
             : next.kind === 'catalog'
             ? catalogEntries.current[catalogCategory] ??
               (catalogCategory === 'catalog-services'
-                ? 'catalog-add-service'
+                ? serviceEntry
                 : `${catalogCategory}-new`)
             : undefined,
       };
@@ -232,7 +240,7 @@ export default function SkyPlayApp() {
       setDirection(1);
       setRoutes(old => [...old, next]);
     },
-    [setDownTarget, startupEntrance, catalogCategory],
+    [setDownTarget, startupEntrance, catalogCategory, serviceEntry],
   );
   const back = useCallback(() => {
     if (menuOpenRef.current) {
@@ -390,7 +398,7 @@ export default function SkyPlayApp() {
     route.kind === 'detail'
       ? 'detail-primary'
       : route.kind === 'addons'
-      ? 'addon-import'
+      ? installedAddons.length ? 'addon-toggle' : 'addon-import'
       : route.kind === 'extensions'
       ? route.tab === 'available'
         ? 'extensions-available'
@@ -411,11 +419,13 @@ export default function SkyPlayApp() {
         'empty-extensions'
       : route.kind === 'catalog'
       ? catalogCategory === 'catalog-services'
-        ? 'catalog-add-service'
+        ? serviceEntry
         : `${catalogCategory}-new`
       : route.kind === 'genres'
-      ? genreCollections(snapshot.items, route.mediaType)[0]?.genre ??
+      ? genreCollections(snapshot.items, route.mediaType ?? 'series')[0]?.genre ??
         'empty-extensions'
+      : route.kind === 'service' ? collectionPositions.current.get(routeKey)?.focusId ?? `${route.serviceId}-${collectionPositions.current.get(routeKey)?.serviceCategory ?? 'series'}-new`
+      : route.kind === 'service-list' ? `service-type-${route.mediaType ?? 'all'}`
       : route.kind === 'collection'
       ? collectionItems(snapshot.items, route.mediaType, route.genre)[0]?.key ??
         'empty-extensions'
@@ -686,7 +696,7 @@ export default function SkyPlayApp() {
     content = (
       <AddonsScreen
         restoreFocus={restoreRouteFocus}
-        backHandlerRef={detailBackRef}
+        onOpenCatalog={serviceId => push({kind: 'service', serviceId, name: installedAddons.find(addon => addon.id === serviceId)?.name ?? plugins.find(plugin => plugin.instanceId === serviceId)?.manifest.name ?? fr.videoServices})}
       />
     );
   } else if (route.kind === 'extensions') {
@@ -697,7 +707,7 @@ export default function SkyPlayApp() {
         plugins={plugins}
         installedAddons={installedAddons}
         setAddonEnabled={addonRuntime.enable}
-        openAddonCatalog={() => goHub('explore')}
+        openAddonCatalog={serviceId => push({kind: 'service', serviceId, name: installedAddons.find(addon => addon.id === serviceId)?.name ?? plugins.find(plugin => plugin.instanceId === serviceId)?.manifest.name ?? fr.videoServices})}
         initialTab={route.tab}
         initialId={route.serviceId}
         available={builtInServices.map(service => service.manifest)}
@@ -742,8 +752,9 @@ export default function SkyPlayApp() {
         collection={(mediaType, genre) =>
           push({ kind: 'collection', mediaType, genre })
         }
+        service={(serviceId, name) => push({kind: 'service', serviceId, name})}
         manage={(serviceId, add) =>
-          push({
+          add ? push({kind: 'addons'}) : push({
             kind: 'extensions',
             serviceId,
             tab: add ? 'available' : 'installed',
@@ -771,43 +782,55 @@ export default function SkyPlayApp() {
     content = (
       <GenresScreen
         items={snapshot.items}
-        type={route.mediaType}
+        type={route.mediaType ?? 'series'}
+        serviceId={route.serviceId}
+        serviceName={route.name}
         position={position}
         choose={genre =>
-          push({ kind: 'collection', mediaType: route.mediaType, genre })
+          route.serviceId ? push({kind: 'service-list', serviceId: route.serviceId, name: route.name ?? fr.videoServices, mediaType: route.mediaType, genre, sort: 'titre'}) : push({ kind: 'collection', mediaType: route.mediaType ?? 'series', genre })
         }
         services={extensions}
       />
     );
-  } else if (route.kind === 'collection') {
+  } else if (route.kind === 'service') {
+    let position = collectionPositions.current.get(routeKey);
+    if (!position) {position = {genre: fr.all, query: '', scrollOffset: 0}; collectionPositions.current.set(routeKey, position);}
+    const id = route.serviceId; const name = route.name;
+    content = <ServiceHubScreen id={id} position={position} items={snapshot.items} enabled={!menuOpen} navigator={navigator} open={open}
+      genres={mediaType => push({kind: 'genres', serviceId: id, name, mediaType})}
+      search={() => push({kind: 'browse', serviceId: id, name})}
+      collection={(mediaType, sort) => push({kind: 'service-list', serviceId: id, name, mediaType, sort})}
+      manage={() => push({kind: 'extensions', serviceId: id})} />;
+  } else if (route.kind === 'collection' || route.kind === 'service-list') {
     let position = collectionPositions.current.get(routeKey);
     if (!position) {
-      position = { genre: route.genre ?? fr.all, query: '', scrollOffset: 0 };
+      position = {genre: route.genre ?? fr.all, query: '', scrollOffset: 0, ...(route.kind === 'service-list' ? {catalogSort: route.sort} : {})};
       collectionPositions.current.set(routeKey, position);
     }
-    content = (
-      <CollectionScreen
-        items={snapshot.items}
-        type={route.mediaType}
-        genre={route.genre}
-        position={position}
-        open={open}
-        services={extensions}
-      />
-    );
+    content = <CollectionScreen items={snapshot.items} type={route.mediaType} genre={route.genre}
+      serviceId={route.kind === 'service-list' ? route.serviceId : undefined}
+      serviceName={route.kind === 'service-list' ? route.name : undefined}
+      position={position} open={open} services={() => route.kind === 'service-list' ? push({kind: 'extensions', serviceId: route.serviceId}) : extensions()} />;
   } else if (route.kind === 'browse') {
+    let searchPosition = browsePosition;
+    if (route.serviceId) {
+      const saved = collectionPositions.current.get(routeKey) ?? {genre: fr.all, query: '', scrollOffset: 0};
+      collectionPositions.current.set(routeKey, saved);
+      searchPosition = saved;
+    }
     content = (
       <CatalogResultsScreen
         items={snapshot.items}
         canInput={() =>
-          activeRouteKey.current === 'browse' && !menuOpenRef.current
+          activeRouteKey.current === routeKey && !menuOpenRef.current
         }
-        position={browsePosition}
+        position={searchPosition}
+        serviceId={route.serviceId}
         open={open}
         enabled={!menuOpen}
         restoreFocus={() => {
           pendingFocus.current = {
-            group: 'browse',
+            group: routeKey,
             zone: 'content',
             id: 'explore-search',
           };
@@ -842,7 +865,7 @@ export default function SkyPlayApp() {
               acceptsFocus(pendingFocus.current, page, id, 'content')
             }
           >
-            <View style={{ flex: 1 }}>{renderHub(page)}</View>
+            <ArtworkScope value={page === hub}><View style={{ flex: 1 }}>{renderHub(page)}</View></ArtworkScope>
           </FocusScope>
         )}
       />
@@ -1050,7 +1073,7 @@ export default function SkyPlayApp() {
                 </>
               ) : (
                 <ScreenHeader
-                  hasCategoryRail={route.kind === 'catalog'}
+                  hasCategoryRail={route.kind === 'catalog' || route.kind === 'service'}
                   title={
                     route.kind === 'browse'
                       ? fr.search
@@ -1062,6 +1085,8 @@ export default function SkyPlayApp() {
                       ? fr.genres
                       : route.kind === 'collection'
                       ? route.genre ?? fr.newReleases
+                      : route.kind === 'service' || route.kind === 'service-list'
+                      ? route.name
                       : route.kind === 'settings'
                       ? fr.settings
                       : route.kind === 'guide'

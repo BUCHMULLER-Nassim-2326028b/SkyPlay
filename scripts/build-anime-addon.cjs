@@ -53,19 +53,20 @@ const bootstrap = `
 // GPL-3.0-only. Built from the SkyPlay Anime-Sama provider; no remote code is loaded.
 if (!String.prototype.matchAll) String.prototype.matchAll=function(pattern){var flags='g'+(pattern.ignoreCase?'i':'')+(pattern.multiline?'m':'');var regex=new RegExp(pattern.source,flags),result=[],match;while((match=regex.exec(String(this)))!==null){result.push(match);if(!match[0])regex.lastIndex++;}return result;};
 var identitySchema={parse:function(value){return value;}};
-var sdk={RemoteMediaSchema:identitySchema,RemoteCatalogPageSchema:identitySchema,HttpsUrlSchema:{parse:function(value){var url=skyplay.url(value);if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS required');return url.href;},safeParse:function(value){try{return {success:true,data:this.parse(value)};}catch(error){return {success:false};}}}};
+var sdk={CatalogQuerySchema:identitySchema,RemoteMediaSchema:identitySchema,RemoteCatalogPageSchema:identitySchema,HttpsUrlSchema:{parse:function(value){var url=skyplay.url(value);if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS required');return url.href;},safeParse:function(value){try{return {success:true,data:this.parse(value)};}catch(error){return {success:false};}}}};
 var modules={};
-function require(name){if(name==='@skyplay/plugin-sdk')return sdk;if(name==='./resolvers')return modules.resolvers;throw Error('Module unavailable');}
+function require(name){if(name==='@skyplay/plugin-sdk')return sdk;if(name==='./resolvers')return modules.resolvers;if(name==='./catalogue')return modules.catalogue;throw Error('Module unavailable');}
 modules.resolvers=(function(){var exports={};\n${compile(
   'plugins/development/anime-sama/src/resolvers.ts',
 )}\nreturn exports;})();
+modules.catalogue=(function(){var exports={};\n${compile('plugins/development/anime-sama/src/catalogue.ts')}\nreturn exports;})();
 modules.provider=(function(){var exports={};\n${compile(
   'plugins/development/anime-sama/src/index.ts',
 )}\nreturn exports;})();
 var provider=new modules.provider.AnimeSamaPlugin();
 var context={signal:{aborted:false},locale:'fr'};
 provider.initialize({signal:context.signal,locale:'fr',instanceId:'org.skyplay.anime-sama',http:{getText:function(url,signal,options){return skyplay.http.get(url,options);}}});
-var addon={catalog:function(args){return provider.getCatalogPage(context,args.cursor);},search:function(args){return provider.search(context,args.query,args.cursor);},details:function(args){return provider.getDetails(context,args.mediaId);},episodes:function(args){return provider.getEpisodes(context,args.mediaId,args.cursor);},sources:function(args){return provider.resolveSources(context,args.mediaId,args.episodeId);}};
+var addon={filters:function(){return provider.getFilters(context);},catalog:function(args){return provider.getCatalogPage(context,args.cursor,args.query);},search:function(args){return provider.search(context,args.query,args.cursor);},details:function(args){return provider.getDetails(context,args.mediaId);},episodes:function(args){return provider.getEpisodes(context,args.mediaId,args.cursor);},sources:function(args){return provider.resolveSources(context,args.mediaId,args.episodeId);}};
 `;
 fs.writeFileSync(path.join(destination, 'index.js'), bootstrap);
 fs.writeFileSync(
@@ -75,7 +76,11 @@ fs.writeFileSync(
       id: 'org.skyplay.anime-sama',
       apiVersion: 1,
       name: 'Anime-Sama',
-      version: '0.1.0',
+      version: '0.3.0',
+      category: 'video',
+      catalogQuery: true,
+      globalGenres: ['Anime'],
+      scopedGenres: true,
       license: 'GPL-3.0-only',
       domains: ['anime-sama.to', ...domains],
       dependencies: [],

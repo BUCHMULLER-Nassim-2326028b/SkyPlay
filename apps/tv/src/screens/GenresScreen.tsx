@@ -8,6 +8,7 @@ import { fr } from '../configuration/strings';
 import type { HubPosition } from '../navigation/rail';
 import { genreCollections } from './collectionModel';
 import type { CollectionType } from './collectionModel';
+import {useCatalogFilters} from '../addons/useCatalogFilters';
 
 export function GenresScreen({
   items,
@@ -15,19 +16,28 @@ export function GenresScreen({
   choose,
   position,
   services,
+  serviceId,
+  serviceName,
 }: {
   items: CatalogItem[];
   type: CollectionType;
   choose: (genre: string) => void;
   position: HubPosition;
   services: () => void;
+  serviceId?: string;
+  serviceName?: string;
 }) {
-  const genres = useMemo(() => genreCollections(items, type), [items, type]);
+  const remote = useCatalogFilters(serviceId);
+  const genres = useMemo(() => {
+    const local = genreCollections(serviceId ? items.filter(item => item.instanceId === serviceId) : items, type);
+    const names = [...new Set([...local.map(value => value.genre), ...remote.genres])].sort((a, b) => a.localeCompare(b, 'fr'));
+    return names.map(genre => ({genre, cover: local.find(value => value.genre === genre)?.cover}));
+  }, [items, type, remote.genres, serviceId]);
   const initialOffset = useRef(position.scrollOffset);
   return (
     <View style={styles.page} testID="genres-screen">
       <Copy style={styles.title}>
-        {fr.genres} · {type === 'movies' ? fr.movies : fr.seriesPlural}
+        {serviceName ?? fr.genres} · {serviceName ? fr.genres : type === 'movies' ? fr.movies : fr.seriesPlural}
       </Copy>
       {genres.length ? (
         <ScrollView
@@ -48,7 +58,7 @@ export function GenresScreen({
               onPress={() => choose(value.genre)}
               style={styles.card}
             >
-              <Artwork kind={value.cover.artwork} />
+              <Artwork kind={value.cover?.artwork ?? null} />
               <View style={styles.label}>
                 <Copy style={styles.genre} lines={2}>
                   {value.genre}
@@ -64,6 +74,7 @@ export function GenresScreen({
           action={services}
         />
       )}
+      {remote.failed && <Copy>{fr.addonError}</Copy>}
     </View>
   );
 }

@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import type { CatalogItem } from '@skyplay/plugin-sdk';
 import { MetroTile, theme } from '@skyplay/metro-ui';
-import { Copy, MediaCard } from '../components/Primitives';
+import { Button, Copy, MediaCard } from '../components/Primitives';
 import { PhysicalSearchInput } from '../navigation/PhysicalSearchInput';
 import { SearchKeyboard } from '../components/SearchKeyboard';
 import { fr } from '../configuration/strings';
@@ -24,6 +24,7 @@ export function CatalogResultsScreen({
   restoreFocus,
   enabled,
   canInput,
+  serviceId,
 }: {
   items: CatalogItem[];
   position: HubPosition;
@@ -31,6 +32,7 @@ export function CatalogResultsScreen({
   restoreFocus: () => void;
   enabled: boolean;
   canInput: () => boolean;
+  serviceId?: string;
 }) {
   const [query, setQuery] = useState(position.query);
   const [mediaType, setMediaType] = useState<MediaFilter>(
@@ -41,8 +43,10 @@ export function CatalogResultsScreen({
   const list = useRef<FlatList<CatalogItem>>(null);
   const initialOffset = useRef(position.scrollOffset);
   const restored = useRef(false);
-  const remoteResults = useAddonSearch(query, enabled);
-  const searchableItems = useMemo(() => [...new Map([...items, ...remoteResults].map(item => [item.key, item])).values()], [items, remoteResults]);
+  const prefetched = useRef(new Set<string>());
+  const remotePage = useAddonSearch(query, enabled, mediaType === 'all' ? undefined : mediaType === 'movies' ? 'movie' : 'series', serviceId);
+  const remoteResults = remotePage.items;
+  const searchableItems = useMemo(() => [...new Map([...items.filter(item => !item.addonId && (!serviceId || item.instanceId === serviceId)), ...remoteResults].map(item => [item.key, item])).values()], [items, remoteResults, serviceId]);
   const results = useMemo(
     () => searchCatalog(searchableItems, query, mediaType),
     [searchableItems, query, mediaType],
@@ -52,12 +56,12 @@ export function CatalogResultsScreen({
       searchSuggestions(
         items.filter(
           item =>
-            mediaType === 'all' ||
-            item.type === (mediaType === 'movies' ? 'movie' : 'series'),
+            (!serviceId || item.addonId === serviceId || item.instanceId === serviceId) &&
+            (mediaType === 'all' || item.type === (mediaType === 'movies' ? 'movie' : 'series') || !!item.mediaTypes?.includes(mediaType === 'movies' ? 'movie' : 'series')),
         ),
         query,
       ),
-    [items, query, mediaType],
+    [items, query, mediaType, serviceId],
   );
   const changeQuery = useCallback(
     (value: string) => {
@@ -210,10 +214,14 @@ export function CatalogResultsScreen({
           </Copy>
           {results.length ? (
             <FlatList
+            ListFooterComponent={remotePage.hasMore ? <Button id="search-more" title={remotePage.loading ? fr.addonBusy : fr.addonNext} onPress={() => remotePage.loadMore()} /> : null}
               ref={list}
               testID="explore-results"
               data={results}
               numColumns={4}
+              initialNumToRender={8}
+              maxToRenderPerBatch={4}
+              windowSize={3}
               focusable={false}
               keyExtractor={item => item.key}
               removeClippedSubviews={false}
@@ -249,12 +257,18 @@ export function CatalogResultsScreen({
                   position.scrollOffset = event.nativeEvent.contentOffset.y;
               }}
               scrollEventThrottle={100}
-              renderItem={({ item }) => (
+              renderItem={({ item, index }) => (
                 <MediaCard
                   item={item}
                   portrait
                   style={styles.poster}
                   onPress={() => open(item)}
+                  onFocused={() => {
+                    const key = `${query}:${mediaType}:${results.length}`;
+                    if (index >= results.length - 4 && remotePage.hasMore && !remotePage.loading && !prefetched.current.has(key)) {
+                      prefetched.current.add(key); remotePage.loadMore();
+                    }
+                  }}
                 />
               )}
             />
@@ -268,6 +282,8 @@ export function CatalogResultsScreen({
               </Copy>
             </View>
           )}
+          {!results.length && remotePage.hasMore && <Button id="search-more" title={remotePage.loading ? fr.addonBusy : fr.addonNext} onPress={() => remotePage.loadMore()} />}
+          {!!remotePage.failed.length && <Copy>{fr.addonError}</Copy>}
         </View>
       </View>
     </PhysicalSearchInput>

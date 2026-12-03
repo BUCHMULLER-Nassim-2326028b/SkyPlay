@@ -1,5 +1,17 @@
 # Anime-Sama pour le SDK SkyPlay 0.2
 
+## Correctifs 0.3.0 — 3 décembre 2026
+
+Les types sont extraits du texte des badges, car le site réutilise `as-badge-anime` pour Film. Les œuvres mixtes conservent leurs deux types. Les genres du site restent dans le service ; le catalogue général reçoit Anime. Les sections Anime/Film déclarées par le site et leurs chemins complets remplacent les suppositions de saison. Le premier lecteur pris en charge est retourné avec son Referer ; les scripts publicitaires compressés ne masquent plus un HLS déjà présent dans la page. Réimporter le ZIP et le réactiver pour bénéficier des nouveaux champs de manifeste.
+
+## Portage du catalogue BetterAnimeSamaApi — 3 décembre 2026
+
+Le paquet installable 0.2.0 ajoute les six variantes de catalogue v2 : catalogue général, nouveaux ajouts, sorties récentes, mieux notés, films et séries. Tous les paramètres du catalogue sont portés : recherche, types, langues, genres, statuts, années, nombres d'épisodes/chapitres, note et tri. Le formulaire fournit les filtres dynamiques. Référence : [BetterAnimeSamaApi, commit 2a1ca07](https://github.com/BUCHMULLER-Nassim-2326028b/BetterAnimeSamaApi/tree/2a1ca07c78631d2e503a3fd499a3e81c281e41fd).
+
+Ces opérations utilisent directement le site ; l'API Alwaysdata fournie par le développeur sert uniquement aux comparaisons de test. L'interface charge des pages à la demande et conserve le catalogue propre à chaque service. Les sections Film explicites et tableaux de lecteurs nommés `epsAS` sont maintenant compris ; les anciens fichiers `episodes.js` sont lus comme données littérales, sans exécution. Le support général VF/OAV, les scans et le téléchargement d'une saison entière restent hors de ce portage vidéo.
+
+Génération du ZIP : `node scripts/build-anime-addon.cjs`, puis `python scripts/package_addon.py artifacts/addons/anime-sama artifacts/addons/anime-sama.zip`. Le manifeste annonce `catalogQuery: true` ; réimporter ce paquet et le réactiver après vérification des domaines. Les paragraphes historiques ci-dessous décrivent les premières étapes et leurs limites observées ; l'intégration aux écrans et le support Film ci-dessus les remplacent.
+
 Fournisseur TypeScript autonome : requêtes directes depuis l’appareil vers `https://anime-sama.to`, sans Python, serveur intermédiaire, navigateur embarqué ou exécution de scripts distants. Le package utilise uniquement le SDK public.
 
 ```typescript

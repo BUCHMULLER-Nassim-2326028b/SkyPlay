@@ -1,5 +1,21 @@
 # Validation réellement exécutée
 
+## Types, lecteurs et rail Anime-Sama 0.3.0 — 3 décembre 2026
+
+TypeScript, lint et le bundle Android passent, ainsi que les **17 suites / 98 tests**. Les nouveaux cas couvrent le badge Film réutilisant la classe CSS Anime, les œuvres mixtes, les identifiants avec point, les sections Film et les exemples commentés, le script publicitaire ne masquant plus le HLS direct, les genres globaux limités à Anime et les genres source uniquement dans le service. Le parcours du rail vérifie qu'ouvrir le service ne lance que sa première page Séries et que passer à Films demande ce type au fournisseur.
+
+La comparaison optionnelle des données enregistrées passe pour les deux pages Films/Séries de l'API Alwaysdata, les filtres et les ajouts. Un seul épisode public Frieren a été résolu : API de lien 200, page Ansembed 200, playlist HLS 200 commençant par `#EXTM3U`. Aucun segment vidéo ni saison entière n'a été téléchargé. Le ZIP final 0.3.0 passe aussi le test JVM Rhino sur les réponses de ce lecteur enregistrées localement. Cela ne valide pas une lecture Media3 ou la navigation physique du nouveau rail sur TV.
+
+La refonte Extensions interrompue a également passé les tests : trente domaines, permissions paginées, activation accessible et ouverture du catalogue commun. Aucun changement Kotlin supplémentaire pour cette refonte ou le rail ; aucun APK produit, installation ou aperçu lancé. Le ZIP 0.3.0 doit être réimporté puis réactivé et l'application reconstruite pour les écrans React.
+
+## Catalogue BetterAnimeSamaApi et pagination TV — 3 décembre 2026
+
+`npm run typecheck`, `npm run lint`, les **16 suites / 94 tests**, `npm run bundle:android` et `:app:compileDebugKotlin` passent. La pagination couvre une page par source et par demande, la déduplication des appels simultanés, l'entrelacement des sources, les erreurs partielles, les curseurs répétés et le rejet d'une réponse après invalidation. Les parcours TV vérifient l'accès au catalogue d'un service puis à sa gestion. Le filtre et le tri du service sont conservés dans sa position de navigation.
+
+Les endpoints publics de l'API Alwaysdata fournie répondent 200 pour status, catalogue/recherche, nouveautés, récent, top, films, séries et filtres. Deux vérifications optionnelles supplémentaires passent avec `SKYPLAY_BETTER_ANIME_SMOKE=1` : le parseur direct du formulaire produit exactement les mêmes filtres, et une page d'ajouts conserve l'ordre des cartes vidéo et le curseur annoncés par l'API. Les réponses sont enregistrées localement dans `artifacts/better-anime-api`, jamais importées par les écrans.
+
+Le ZIP Anime-Sama 0.2.0 est généré et son catalogue filtré, ses filtres et épisodes passent le test JVM utilisant le moteur Rhino embarqué, avec refus des accès Java et borne d'instructions. Les sections Film et tableaux `epsAS` ont un test de résolution ciblée hors ligne. Cela ne valide pas les flux des hébergeurs en ligne : aucune nouvelle lecture vidéo ni mesure de fluidité sur TV n'est revendiquée. Aucun APK produit, installé ou aperçu lancé. Le nouvel appel natif `filters` nécessite un APK reconstruit et le ZIP mis à jour.
+
 ## Écran de gestion des extensions — 2 décembre 2026
 
 `npm run typecheck`, le lint ciblé sur `AddonsScreen.tsx` et `SkyPlayApp.tsx`, les **15 suites / 86 tests** et `npm run bundle:android` passent. Le parcours Addons vérifie l’import, l’activation explicite, l’ouverture du catalogue, la demande de sources, l’appel du pont de lecture et les deux retours avec restauration du focus. Le lint global reste en échec sur deux diagnostics hors de cet écran : `useInstalledCatalog.ts:41` et `DetailsScreen.tsx:142`. Aucun APK ni lecture réelle sur appareil n’est validé.

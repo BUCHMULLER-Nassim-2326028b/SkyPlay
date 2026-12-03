@@ -10,6 +10,9 @@ export type HubPosition = {
   query: string;
   scrollOffset: number;
   mediaType?: MediaFilter;
+  catalogSort?: 'ajout' | 'recent' | 'note' | 'titre';
+  serviceCategory?: 'series' | 'movies' | 'top' | 'recent';
+  serviceEntries?: Record<string, string>;
   exploreRevision?: number;
 };
 export type NavigationTarget =

@@ -1,7 +1,31 @@
-import React, { useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Image } from 'react-native';
 import {theme} from '@skyplay/metro-ui';
 import type { Media } from '@skyplay/plugin-sdk';
+import {artworkQueue} from './imageQueue';
+
+const ArtworkVisibility = createContext(true);
+export const ArtworkScope = ArtworkVisibility.Provider;
+function RemoteArtwork({uri, muted}: {uri: string; muted?: boolean}) {
+  const visible = useContext(ArtworkVisibility);
+  const [ready, setReady] = useState(false);
+  const release = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    setReady(false);
+    if (!visible) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancel = artworkQueue.request(done => {
+      release.current = done;
+      if (alive) setReady(true);
+      timer = setTimeout(done, 15000);
+    });
+    return () => {alive = false; clearTimeout(timer); cancel(); release.current = null;};
+  }, [uri, visible]);
+  if (!visible || !ready) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
+  return <Image source={{uri}} resizeMode="cover" resizeMethod="resize" fadeDuration={0}
+    onLoadEnd={() => release.current?.()} style={{width: '100%', height: '100%', opacity: muted ? 0.5 : 1}} />;
+}
 
 // Original geometric illustrations drawn with native primitives. No remote images,
 // fonts or third-party assets: the complete catalog remains available offline.
@@ -20,7 +44,7 @@ const palettes = {
 };
 export const Artwork = React.memo(function ArtworkView(props: {kind: Media['artwork']; muted?: boolean}) {
   if (!props.kind) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
-  if (typeof props.kind === 'object') return <Image source={{uri: props.kind.uri}} resizeMode="cover" style={{width: '100%', height: '100%', opacity: props.muted ? 0.5 : 1}} />;
+  if (typeof props.kind === 'object') return <RemoteArtwork uri={props.kind.uri} muted={props.muted} />;
   return <GeometricArtwork kind={props.kind} muted={props.muted} />;
 });
 const GeometricArtwork = React.memo(function ArtworkDrawing({

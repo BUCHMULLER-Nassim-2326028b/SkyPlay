@@ -27,6 +27,9 @@ public final class AddonRuntimeCheck {
           public Object call(Context cx, Scriptable parent, Scriptable receiver, Object[] arguments) {
             String url = Context.toString(arguments[0]);
             try {
+              if (args.length > 3 && url.contains("/api/lien.php")) return Files.readString(Path.of(args[3], "player.json"));
+              if (args.length > 3 && java.net.URI.create(url).getHost().equals("ansembed.net")) return Files.readString(Path.of(args[3], "player.html"));
+              if (args.length > 2 && url.equals("https://anime-sama.to/catalogue/")) return Files.readString(Path.of(args[2], "source-filters.txt"));
               if (url.contains("fragment.php")) return Files.readString(Path.of(args[1], "catalogue.json"));
               if (url.contains("/saison1/")) return Files.readString(Path.of(args[1], "season.txt"));
               return Files.readString(Path.of(args[1], "details.txt"));
@@ -52,8 +55,17 @@ public final class AddonRuntimeCheck {
       context.evaluateString(scope, source, "example", 1, null);
       Object page = context.evaluateString(scope, "JSON.stringify(addon.catalog({}))", "catalog", 1, null);
       if (args.length > 1) {
+        if (args.length > 2) {
+          Object filters = context.evaluateString(scope, "JSON.stringify(addon.filters({}))", "filters", 1, null);
+          if (!Context.toString(filters).contains("Action")) throw new AssertionError("Invalid filters");
+          context.evaluateString(scope, "JSON.stringify(addon.catalog({query:{sort:'ajout',mediaType:'series',genres:['Action'],yearMin:2020}}))", "catalog-query", 1, null);
+        }
+        if (args.length > 3) {
+          Object streams = context.evaluateString(scope, "JSON.stringify(addon.sources({mediaId:'frieren',episodeId:'saison1/vostfr#1'}))", "source", 1, null);
+          if (!Context.toString(streams).contains(".m3u8") || !Context.toString(streams).contains("ansembed.net")) throw new AssertionError("Invalid observed source");
+        }
         Object episodes = context.evaluateString(scope, "JSON.stringify(addon.episodes({mediaId:'frieren'}))", "episodes", 1, null);
-        if (!Context.toString(page).contains("zombie-sagashitemasu") || !Context.toString(episodes).contains("1:28")) throw new AssertionError("Invalid Anime-Sama result");
+        if (!Context.toString(page).contains("zombie-sagashitemasu") || !Context.toString(episodes).contains("saison1/vostfr#28")) throw new AssertionError("Invalid Anime-Sama result");
       } else {
         Object streams = context.evaluateString(scope, "JSON.stringify(addon.sources({mediaId:'sample-video'}))", "sources", 1, null);
         if (!Context.toString(page).contains("sample-video") || !Context.toString(streams).contains("https://")) throw new AssertionError("Invalid example result");

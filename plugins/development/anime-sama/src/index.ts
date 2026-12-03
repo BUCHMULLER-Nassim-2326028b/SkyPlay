@@ -1,4 +1,6 @@
 import {PLAYER_DOMAINS, resolvePlayer} from './resolvers';
+import {cataloguePath, parseFilters} from './catalogue';
+import type {CatalogQuery} from '@skyplay/plugin-sdk';
 import {
   HttpsUrlSchema,
   RemoteCatalogPageSchema,
@@ -15,7 +17,7 @@ import type {
 } from '@skyplay/plugin-sdk';
 
 const BASE = 'https://anime-sama.to';
-const slugPattern = /^[a-z0-9][a-z0-9-]{0,119}$/;
+const slugPattern = /^(?!.*\.\.)[a-z0-9][a-z0-9.-]{0,119}$/;
 const text = (value: string) =>
   value
     .replace(/<[^>]*>/g, ' ')
@@ -35,7 +37,8 @@ const text = (value: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 function attr(html: string, name: string) {
-  return text(new RegExp(`\\b${name}=["']([^"']*)["']`).exec(html)?.[1] ?? '');
+  const match = new RegExp(`\\b${name}=(?:"([^"]*)"|'([^']*)')`).exec(html);
+  return text(match?.[1] ?? match?.[2] ?? '');
 }
 function slug(id: string) {
   if (!slugPattern.test(id)) throw new Error('Invalid Anime-Sama ID');
@@ -47,7 +50,11 @@ function pageNumber(cursor?: string) {
   return Number(cursor ?? 1);
 }
 
-export function parseCatalog(raw: string, page: number) {
+export function parseCatalog(
+  raw: string,
+  page: number,
+  preferredType?: 'movie' | 'series',
+) {
   const payload: unknown = JSON.parse(raw);
   if (
     !payload ||
@@ -62,18 +69,24 @@ export function parseCatalog(raw: string, page: number) {
     throw new Error('Unsupported Anime-Sama catalogue response');
   const items = new Map<string, RemoteMedia>();
   for (const card of payload.liste
-    .split(/<div\s+class="as-carte as-carte-oeuvre"/)
+    .split(/<div\b(?=[^>]*\bclass=["'][^"']*\bas-carte-oeuvre\b)/i)
     .slice(1)) {
-    if (!/as-badge-(?:anime|film)\b/.test(card)) continue;
+    const badges = [...card.matchAll(/<span\b[^>]*class=["'][^"']*\bas-badge\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/gi)].map(match => text(match[1]!).toLowerCase());
+    const mediaTypes: Array<'movie' | 'series'> = [];
+    if (badges.includes('anime')) mediaTypes.push('series');
+    if (badges.includes('film')) mediaTypes.push('movie');
+    if (!mediaTypes.length) continue;
+    if (preferredType && !mediaTypes.includes(preferredType)) continue;
     const path = attr(card, 'data-url');
-    const id = /^\/catalogue\/([a-z0-9-]+)\/$/.exec(path)?.[1];
+    const id = /^\/catalogue\/([a-z0-9.-]+)\/$/.exec(path)?.[1];
     if (!id || !slugPattern.test(id)) continue;
     const poster = HttpsUrlSchema.safeParse(attr(card, 'data-img'));
     const item = RemoteMediaSchema.parse({
       id,
       title: attr(card, 'data-nom'),
-      type: /as-badge-film\b/.test(card) ? 'movie' : 'series',
-      genres: [],
+      type: preferredType ?? (badges.includes('anime') ? 'series' : 'movie'),
+      mediaTypes,
+      genres: ['Anime'],
       ...(poster.success ? {posterUrl: poster.data} : {}),
     });
     items.set(id, item);
@@ -88,7 +101,7 @@ export function parseCatalog(raw: string, page: number) {
 export function parsePlayers(script: string): string[][] {
   const players: string[][] = [];
   for (const match of script.matchAll(
-    /\b(?:var|let|const)\s+eps\d+\s*=\s*\[([^\]]*)\]\s*;/g,
+    /\b(?:var|let|const)\s+eps\w+\s*=\s*\[([^\]]*)\]\s*;/g,
   )) {
     const list: string[] = [];
     const body = match[1] ?? '';
@@ -108,12 +121,42 @@ export function parsePlayers(script: string): string[][] {
   return players;
 }
 
+export function parseSections(html: string) {
+  const script = html
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[\r\n])\s*\/\/[^\r\n]*/g, '$1');
+  const sections: Array<{
+    title: string;
+    path: string;
+    type: 'movie' | 'series';
+  }> = [];
+  for (const match of script.matchAll(
+    /panneau(Anime|Film)\s*\(\s*(["'])(.*?)\2\s*,\s*(["'])(.*?)\4\s*\)/g,
+  )) {
+    const path = match[5]!.replace(/^\/+|\/+$/g, '');
+    const title = text(match[3]!);
+    if (
+      /^(?:nom|url)$/i.test(title) ||
+      path === 'url' ||
+      path.length > 90 ||
+      !/^[a-z0-9-]+(?:\/[a-z0-9-]+){0,4}$/.test(path)
+    )
+      continue;
+    sections.push({
+      title,
+      path: /\/(?:vostfr|vf|vastfr|vcn)$/.test(path) ? path : path + '/vostfr',
+      type: match[1] === 'Film' ? 'movie' : 'series',
+    });
+  }
+  return sections;
+}
+
 export class AnimeSamaPlugin implements RemoteProvider {
   readonly manifest: RemoteManifest = {
     id: 'org.skyplay.anime-sama',
     sdkVersion: '0.2.0',
     name: 'Anime-Sama',
-    version: '0.1.0',
+    version: '0.3.0',
     license: 'GPL-3.0-only',
     domains: ['anime-sama.to', ...PLAYER_DOMAINS],
   };
@@ -133,29 +176,73 @@ export class AnimeSamaPlugin implements RemoteProvider {
     if (!this.http) throw new Error('Anime-Sama disabled');
     return this.http.getText(`${BASE}${path}`, context.signal);
   }
-  async getCatalogPage(context: RequestContext, cursor?: string) {
+  async getCatalogPage(
+    context: RequestContext,
+    cursor?: string,
+    query: CatalogQuery = {},
+  ) {
     const page = pageNumber(cursor);
     return this.remember(
       parseCatalog(
-        await this.read(`/catalogue/fragment.php?page=${page}`, context),
+        await this.read(cataloguePath(page, query), context),
         page,
+        query.mediaType,
       ),
     );
   }
+  async getFilters(context: RequestContext) {
+    return parseFilters(await this.read('/catalogue/', context));
+  }
+  async getNew(
+    context: RequestContext,
+    cursor?: string,
+    query: CatalogQuery = {},
+  ) {
+    return this.getCatalogPage(context, cursor, {
+      ...query,
+      sort: query.sort ?? 'ajout',
+    });
+  }
+  async getRecent(
+    context: RequestContext,
+    cursor?: string,
+    query: CatalogQuery = {},
+  ) {
+    return this.getCatalogPage(context, cursor, {
+      ...query,
+      sort: query.sort ?? 'recent',
+    });
+  }
+  async getTop(
+    context: RequestContext,
+    cursor?: string,
+    query: CatalogQuery = {},
+  ) {
+    return this.getCatalogPage(context, cursor, {
+      ...query,
+      sort: query.sort ?? 'note',
+    });
+  }
+  async getMovies(
+    context: RequestContext,
+    cursor?: string,
+    query: CatalogQuery = {},
+  ) {
+    return this.getCatalogPage(context, cursor, {...query, mediaType: 'movie'});
+  }
+  async getSeries(
+    context: RequestContext,
+    cursor?: string,
+    query: CatalogQuery = {},
+  ) {
+    return this.getCatalogPage(context, cursor, {
+      ...query,
+      mediaType: 'series',
+    });
+  }
   async search(context: RequestContext, query: string, cursor?: string) {
     if (!query.trim() || query.length > 200) throw new Error('Invalid search');
-    const page = pageNumber(cursor);
-    return this.remember(
-      parseCatalog(
-        await this.read(
-          `/catalogue/fragment.php?page=${page}&search=${encodeURIComponent(
-            query,
-          )}`,
-          context,
-        ),
-        page,
-      ),
-    );
+    return this.getCatalogPage(context, cursor, {search: query, sort: 'titre'});
   }
   private remember(page: ReturnType<typeof parseCatalog>) {
     for (const item of page.items) this.known.set(item.id, item);
@@ -176,45 +263,70 @@ export class AnimeSamaPlugin implements RemoteProvider {
       title,
       type:
         this.known.get(id)?.type ??
-        (/panneauAnime\(\s*["']Saison /i.test(html) ? 'series' : 'movie'),
+        (parseSections(html).some((section) => section.type === 'series')
+          ? 'series'
+          : 'movie'),
       ...(this.known.get(id)?.posterUrl
         ? {posterUrl: this.known.get(id)!.posterUrl}
         : {}),
-      genres: [],
+      genres: ['Anime'],
+      mediaTypes: [
+        ...new Set(parseSections(html).map((section) => section.type)),
+      ].length
+        ? [...new Set(parseSections(html).map((section) => section.type))]
+        : undefined,
       ...(description ? {description} : {}),
     });
   }
-  private async season(context: RequestContext, id: string, season: number) {
-    return parsePlayers(
-      await this.read(
-        `/catalogue/${slug(id)}/saison${season}/vostfr/`,
-        context,
-      ),
+  private async seasonPage(
+    context: RequestContext,
+    mediaId: string,
+    section: string,
+  ) {
+    const pageUrl = `${BASE}/catalogue/${slug(mediaId)}/${section}/`;
+    let html = await this.read(
+      `/catalogue/${slug(mediaId)}/${section}/`,
+      context,
     );
+    if (!/\b(?:var|let|const)\s+eps\w+\s*=\s*\[/.test(html)) {
+      const script =
+        /<script\b[^>]*src=["']([^"']*episodes\.js[^"']*)["']/i.exec(html)?.[1];
+      if (script) {
+        const url = new URL(script, pageUrl);
+        if (
+          url.hostname !== 'anime-sama.to' ||
+          url.protocol !== 'https:' ||
+          !this.http
+        )
+          throw new Error('Unsupported episode script URL');
+        html +=
+          '\n' +
+          (await this.http.getText(url.href, context.signal, {
+            referer: pageUrl,
+          }));
+      }
+    }
+    return {html, pageUrl, players: parsePlayers(html)};
   }
   async getEpisodes(context: RequestContext, mediaId: string, cursor?: string) {
-    // Only observed seasons are requested; arbitrary guessed seasons are not enumerated.
     const html = await this.read(`/catalogue/${slug(mediaId)}/`, context);
-    const seasons = [
-      ...new Set(
-        [
-          ...html.matchAll(/panneauAnime\([^)]*["']saison(\d+)\/vostfr["']/g),
-        ].map((match) => Number(match[1])),
-      ),
-    ].sort((a, b) => a - b);
+    const sections = parseSections(html).filter(
+      (section) => section.type === 'series',
+    );
     if (cursor && !/^\d{1,4}:\d{1,6}$/.test(cursor))
       throw new Error('Invalid episode cursor');
     const [offset = 0, start = 0] = (cursor ?? '0:0').split(':').map(Number);
-    const season = seasons[offset];
-    if (!season) return {items: [], nextCursor: null};
-    const players = await this.season(context, mediaId, season);
+    const section = sections[offset];
+    if (!section) return {items: [], nextCursor: null};
+    const {players} = await this.seasonPage(context, mediaId, section.path);
     const count = Math.max(...players.map((list) => list.length));
+    const season = Number(/saison(\d+)/.exec(section.path)?.[1] ?? offset + 1);
     return {
       items: Array.from(
         {length: Math.min(100, Math.max(0, count - start))},
         (_, index) => ({
-          id: `${season}:${start + index + 1}`,
-          title: `Episode ${start + index + 1}`,
+          id: `${section.path}#${start + index + 1}`,
+          title: `${section.title} / Episode ${start + index + 1}`,
           season,
           number: start + index + 1,
         }),
@@ -222,7 +334,7 @@ export class AnimeSamaPlugin implements RemoteProvider {
       nextCursor:
         start + 100 < count
           ? `${offset}:${start + 100}`
-          : offset + 1 < seasons.length
+          : offset + 1 < sections.length
           ? `${offset + 1}:0`
           : null,
     };
@@ -232,25 +344,30 @@ export class AnimeSamaPlugin implements RemoteProvider {
     mediaId: string,
     episodeId?: string,
   ): Promise<RemotePlaybackSource[]> {
-    const match = /^(\d+):(\d+)$/.exec(episodeId ?? '');
-    if (!match) throw new Error('Select an Anime-Sama episode first');
-    const season = Number(match[1]);
-    const number = Number(match[2]);
-    if (
-      !Number.isSafeInteger(season) ||
-      season < 1 ||
-      !Number.isSafeInteger(number) ||
-      number < 1
-    )
-      throw new Error('Invalid episode');
-    const pageUrl = `${BASE}/catalogue/${slug(
-      mediaId,
-    )}/saison${season}/vostfr/`;
-    const html = await this.read(
-      `/catalogue/${slug(mediaId)}/saison${season}/vostfr/`,
+    let seasonPath: string;
+    let number: number;
+    if (!episodeId) {
+      const details = await this.read(`/catalogue/${slug(mediaId)}/`, context);
+      const section = parseSections(details).find(
+        (value) => value.type === 'movie' || /film|movie/i.test(value.title),
+      );
+      if (!section) throw new Error('Select an Anime-Sama episode first');
+      seasonPath = section.path;
+      number = 1;
+    } else {
+      const match = /^([a-z0-9-]+(?:\/[a-z0-9-]+){1,4})#([1-9]\d{0,5})$/.exec(
+        episodeId,
+      );
+      const legacy = /^([1-9]\d{0,3}):([1-9]\d{0,5})$/.exec(episodeId);
+      if (!match && !legacy) throw new Error('Invalid episode');
+      seasonPath = match?.[1] ?? `saison${legacy![1]}/vostfr`;
+      number = Number(match?.[2] ?? legacy![2]);
+    }
+    const {html, pageUrl, players} = await this.seasonPage(
       context,
+      mediaId,
+      seasonPath,
     );
-    const players = parsePlayers(html);
     const token = /(?:var|let|const)\s+epsJeton\s*=\s*["']([^"']+)["']/.exec(
       html,
     )?.[1];
@@ -259,7 +376,43 @@ export class AnimeSamaPlugin implements RemoteProvider {
     const result: RemotePlaybackSource[] = [];
     let blocked = false;
     const seen = new Set<string>();
-    for (let index = 0; index < players.length && index < 20; index++) {
+    const metadata: unknown = (() => {
+      try {
+        return JSON.parse(
+          /\b(?:var|let|const)\s+epsMeta\s*=\s*(\{[^;]*\})\s*;/.exec(
+            html,
+          )?.[1] ?? '{}',
+        );
+      } catch {
+        return {};
+      }
+    })();
+    const hint = (entry?: string) => {
+      if (!entry?.startsWith('lien:')) return entry ?? '';
+      if (!metadata || typeof metadata !== 'object') return '';
+      const value: unknown = (metadata as Record<string, unknown>)[
+        entry.slice(5)
+      ];
+      return Array.isArray(value) && typeof value[0] === 'string'
+        ? value[0]
+        : '';
+    };
+    const priority = (value: string) =>
+      /ansembed|movembed/.test(value)
+        ? 0
+        : /smoothpre|vidhide|streamwish|vidmoly/.test(value)
+        ? 1
+        : /sendvid/.test(value)
+        ? 2
+        : 3;
+    const order = players
+      .map((entries, index) => ({
+        index,
+        rank: priority(hint(entries[number - 1])),
+      }))
+      .sort((a, b) => a.rank - b.rank || a.index - b.index);
+    for (const candidate of order.slice(0, 20)) {
+      const index = candidate.index;
       if (context.signal.aborted) throw new Error('Request aborted');
       try {
         let entry = players[index]?.[number - 1];
@@ -298,6 +451,7 @@ export class AnimeSamaPlugin implements RemoteProvider {
             language: 'ja',
             ...source,
           });
+          return result; // Match the API: return a supported source before slow fallbacks exhaust the native deadline.
         }
       } catch (error) {
         if (String(error).includes('HTTP_403')) blocked = true;
@@ -305,7 +459,12 @@ export class AnimeSamaPlugin implements RemoteProvider {
         // A broken player must not discard other available players.
       }
     }
-    if (!result.length) throw new Error(blocked ? 'HTTP_403' : 'No supported resolver returned a playable source');
+    if (!result.length)
+      throw new Error(
+        blocked
+          ? 'HTTP_403'
+          : 'No supported resolver returned a playable source',
+      );
     return result;
   }
 }

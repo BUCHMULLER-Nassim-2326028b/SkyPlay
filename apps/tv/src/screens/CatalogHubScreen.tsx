@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   DeviceEventEmitter,
   findNodeHandle,
+  ScrollView,
   StyleSheet,
   View,
   useTVEventHandler,
@@ -38,6 +39,39 @@ const labels: Record<CatalogCategory, string> = {
   'catalog-series': fr.seriesPlural,
   'catalog-services': fr.videoServices,
 };
+export const firstService = (addons: InstalledAddon[], plugins: PluginInfo[]) => {
+  const addon = addons.find(item => item.category === 'video');
+  const plugin = plugins.find(item => item.manifest.capabilities.includes('catalog'));
+  return addon ? `service-addon-${addon.id}` : plugin ? `service-${plugin.instanceId}` : 'catalog-add-service';
+};
+
+function ServiceShelf({addons, plugins, service, manage, focused}: {
+  addons: InstalledAddon[]; plugins: PluginInfo[];
+  service: (id: string, name: string) => void;
+  manage: (id?: string, add?: boolean) => void;
+  focused: (id: string) => void;
+}) {
+  const list = useRef<ScrollView>(null);
+  const entries = [
+    ...addons.filter(item => item.category === 'video').map(item => ({id: `service-addon-${item.id}`, source: item.id, name: item.name, enabled: !!item.enabled, demo: false})),
+    ...plugins.filter(item => item.manifest.capabilities.includes('catalog')).map(item => ({id: `service-${item.instanceId}`, source: item.instanceId, name: item.manifest.name, enabled: item.status === 'ready', demo: true})),
+  ];
+  return <ScrollView ref={list} testID="service-shelf" style={styles.serviceViewport} contentContainerStyle={styles.serviceGrid} focusable={false} removeClippedSubviews={false}>
+    {entries.map((item, index) => <MetroTile key={item.id} id={item.id} label={`${item.name}, ${item.enabled ? fr.serviceOpenCatalog : fr.serviceActivate}`}
+      intent="content" onPress={() => item.enabled ? service(item.source, item.name) : manage(item.source)}
+      onFocused={() => {focused(item.id); list.current?.scrollTo({y: Math.max(0, Math.floor(index / 4) - 1) * 174, animated: false});}}
+      style={styles.service}>
+      <View style={styles.serviceContent}><View style={styles.serviceHeading}><MetroIcon name="apps" size={32} /><Copy style={styles.serviceState}>{item.enabled ? fr.enabled : fr.disabled}</Copy></View>
+      <Copy lines={1} style={styles.serviceName}>{item.name}</Copy>
+      <Copy style={styles.serviceHint}>{item.demo ? fr.builtIn : item.enabled ? fr.serviceOpenCatalog : fr.serviceActivate}</Copy></View>
+    </MetroTile>)}
+    <MetroTile id="catalog-add-service" label={fr.addService} style={styles.add} onPress={() => manage(undefined, true)} onFocused={() => {focused('catalog-add-service'); list.current?.scrollTo({y: Math.max(0, Math.floor(entries.length / 4) - 1) * 174, animated: false});}}>
+      <View style={styles.serviceContent}><MetroIcon name="apps" size={32} />
+      <Copy style={styles.serviceName}>{fr.addService}</Copy>
+      <Copy style={styles.serviceHint}>{fr.serviceInstallHint}</Copy></View>
+    </MetroTile>
+  </ScrollView>;
+}
 export function CatalogHubScreen({
   items,
   recentItems,
@@ -48,6 +82,7 @@ export function CatalogHubScreen({
   genres,
   collection,
   manage,
+  service,
   active,
   select,
   memory,
@@ -66,6 +101,7 @@ export function CatalogHubScreen({
   installedAddons: InstalledAddon[];
   collection: (type: CollectionType, genre?: string) => void;
   manage: (instanceId?: string, add?: boolean) => void;
+  service: (id: string, name: string) => void;
   active: CatalogCategory;
   select: (category: CatalogCategory) => void;
   memory: FocusMemory;
@@ -104,7 +140,7 @@ export function CatalogHubScreen({
     return () => listener.remove();
   }, []);
   const initialFor = (page: CatalogCategory) =>
-    page === 'catalog-services' ? 'catalog-add-service' : `${page}-new`;
+    page === 'catalog-services' ? firstService(installedAddons, plugins) : `${page}-new`;
   const frame = (page: CatalogCategory) => {
     const target = navigator.current?.target(
       entries.current[page] ?? initialFor(page),
@@ -179,72 +215,7 @@ export function CatalogHubScreen({
             return (
               <View style={styles.mediaPage}>
                 <Copy style={styles.heading}>{fr.videoServices}</Copy>
-                <View style={styles.mediaRow}>
-                  <MetroTile
-                    id="catalog-add-service"
-                    label={fr.addService}
-                    onPress={() => manage(undefined, true)}
-                    onFocused={() => focused(page, 'catalog-add-service')}
-                    style={styles.add}
-                  >
-                    <Copy style={styles.plus}>＋</Copy>
-                    <Copy style={styles.actionTitle}>{fr.addService}</Copy>
-                  </MetroTile>
-                  {installedAddons
-                    .filter(addon => addon.category === 'video')
-                    .map(addon => (
-                      <MetroTile
-                        key={addon.id}
-                        id={`service-addon-${addon.id}`}
-                        label={addon.name}
-                        onPress={() => manage(addon.id)}
-                        onFocused={() =>
-                          focused(page, `service-addon-${addon.id}`)
-                        }
-                        style={styles.service}
-                      >
-                        <View style={styles.serviceIcon}>
-                          <MetroIcon name="apps" size={48} />
-                        </View>
-                        <Copy lines={2} style={styles.serviceName}>
-                          {addon.name}
-                        </Copy>
-                        <Copy style={styles.status}>
-                          {addon.enabled ? fr.enabled : fr.disabled}
-                        </Copy>
-                      </MetroTile>
-                    ))}
-                  {plugins
-                    .filter(plugin =>
-                      plugin.manifest.capabilities.includes('catalog'),
-                    )
-                    .map(plugin => (
-                      <MetroTile
-                        key={plugin.instanceId}
-                        id={`service-${plugin.instanceId}`}
-                        label={plugin.manifest.name}
-                        onPress={() => manage(plugin.instanceId)}
-                        onFocused={() =>
-                          focused(page, `service-${plugin.instanceId}`)
-                        }
-                        style={styles.service}
-                      >
-                        <View style={styles.serviceIcon}>
-                          <MetroIcon name="apps" size={48} />
-                        </View>
-                        <Copy lines={2} style={styles.serviceName}>
-                          {plugin.manifest.name}
-                        </Copy>
-                        <Copy style={styles.status}>
-                          {plugin.status === 'ready'
-                            ? fr.enabled
-                            : plugin.status === 'error'
-                            ? fr.pluginError
-                            : fr.disabled}
-                        </Copy>
-                      </MetroTile>
-                    ))}
-                </View>
+                <ServiceShelf addons={installedAddons} plugins={plugins} service={service} manage={manage} focused={id => focused(page, id)} />
               </View>
             );
           const type = page === 'catalog-movies' ? 'movies' : 'series';
@@ -346,29 +317,13 @@ const styles = StyleSheet.create({
     fontSize: 21,
     fontWeight: '300',
   },
-  add: { width: 230, height: 242, backgroundColor: theme.colors.blue },
-  plus: {
-    fontSize: 68,
-    fontWeight: '200',
-    position: 'absolute',
-    top: 22,
-    left: 24,
-  },
-  service: { width: 230, height: 242, backgroundColor: theme.colors.surface },
-  serviceIcon: { position: 'absolute', top: 26, left: 24 },
-  serviceName: {
-    position: 'absolute',
-    left: 20,
-    right: 16,
-    bottom: 56,
-    fontSize: 25,
-    fontWeight: '300',
-  },
-  status: {
-    position: 'absolute',
-    left: 20,
-    bottom: 25,
-    fontSize: 12,
-    color: theme.colors.muted,
-  },
+  serviceViewport: {height: 364},
+  serviceGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 12, padding: 6, paddingBottom: 12},
+  add: {width: 260, height: 162, padding: 18, gap: 12, backgroundColor: theme.colors.blue},
+  service: {width: 260, height: 162, padding: 18, gap: 12, backgroundColor: theme.colors.surface},
+  serviceContent: {flex: 1, gap: 12},
+  serviceHeading: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
+  serviceName: {fontSize: 24, fontWeight: '300'},
+  serviceState: {fontSize: 13, color: theme.colors.muted},
+  serviceHint: {fontSize: 13, color: theme.colors.muted},
 });

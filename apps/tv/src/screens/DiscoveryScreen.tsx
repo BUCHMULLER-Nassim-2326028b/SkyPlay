@@ -57,7 +57,7 @@ export function DiscoveryScreen({
               <Artwork kind={featured.artwork} />
             </View>
             <View style={styles.badge}>
-              <Copy style={styles.badgeText}>{fr.exploreResumeDemo}</Copy>
+              <Copy style={styles.badgeText}>{featured.addonId ? fr.discover : fr.exploreResumeDemo}</Copy>
             </View>
             <View style={styles.heroCaption}>
               <Copy lines={1} style={styles.heroTitle}>

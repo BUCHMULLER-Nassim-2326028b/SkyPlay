@@ -5,14 +5,20 @@ import type {ProviderHttp} from '@skyplay/plugin-sdk';
 
 export const PLAYER_DOMAINS = [
   'ansembed.net',
+  'ansembed.com',
   'movembed.com',
   'vidmoly.net',
   'vidmoly.to',
+  'vidmoly.me',
   'smoothpre.com',
   'vidhide.com',
+  'vidhidepro.com',
+  'streamwish.com',
   'streamwish.to',
   'sendvid.com',
   'embed4me.com',
+  'lpayer.embed4me.com',
+  'player.embed4me.com',
   'derricknationtop.com',
 ];
 const unescapeLiteral = (value: string) => value.replace(/\\([\\/'"])/g, '$1');
@@ -57,15 +63,19 @@ export function unpackPlayer(html: string): string {
   if (decoded.length > 1000000) throw new Error('Player expansion too large');
   return decoded;
 }
-export function extractStream(html: string, base: string) {
-  const content = unpackPlayer(html);
-  const value =
+function streamValue(content: string) {
+  return (
     /\bfile\s*:\s*["']([^"']+\.m3u8[^"']*)["']/i.exec(content)?.[1] ??
     /["']hls[234]["']\s*:\s*["']([^"']+)["']/i.exec(content)?.[1] ??
     /<source\b[^>]*\bsrc=["']([^"']+)["']/i.exec(content)?.[1] ??
     /<meta\b[^>]*property=["']og:video(?::url)?["'][^>]*content=["']([^"']+)["']/i.exec(
       content,
-    )?.[1];
+    )?.[1]
+  );
+}
+export function extractStream(html: string, base: string) {
+  // Packed advertising can coexist with a plain player. Do not discard the player.
+  const value = streamValue(html) ?? streamValue(unpackPlayer(html));
   if (!value) return null;
   const parsed = HttpsUrlSchema.safeParse(
     new URL(unescapeLiteral(value).replace(/&amp;/g, '&'), base).href,
@@ -99,7 +109,8 @@ export async function resolvePlayer(
   let current = parsed;
   // Only literal, allowlisted redirects. No arbitrary JavaScript is executed.
   for (let step = 0; step < 2; step++) {
-    const html = await http.getText(current, signal, {referer});
+    const playerReferer = /smoothpre|vidhide|streamwish|sendvid/.test(new URL(current).hostname) ? 'https://' + new URL(current).hostname + '/' : current;
+    const html = await http.getText(current, signal, {referer: playerReferer});
     const stream = extractStream(html, current);
     if (stream) return stream;
     const redirect = /window\.location\.replace\(\s*["']([^"']+)["']\s*\)/.exec(

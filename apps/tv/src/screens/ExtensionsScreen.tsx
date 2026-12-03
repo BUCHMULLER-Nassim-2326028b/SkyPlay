@@ -1,6 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { MetroTile, theme } from '@skyplay/metro-ui';
+import React, { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
 import type { InstalledAddon, PluginManifest } from '@skyplay/plugin-sdk';
 import type {
   PluginInfo,
@@ -8,6 +7,12 @@ import type {
   PluginStatus,
 } from '@skyplay/plugin-manager';
 import { Button, Copy } from '../components/Primitives';
+import {
+  DomainPermissions,
+  ManagementList,
+  ManagementTabs,
+  management,
+} from '../components/Management';
 import { fr } from '../configuration/strings';
 
 type ServiceChoice =
@@ -74,6 +79,13 @@ export function ExtensionsScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const busyRef = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const installedChoices: ServiceChoice[] = [
     ...installedAddons.map(addon => ({
       kind: 'addon' as const,
@@ -88,36 +100,43 @@ export function ExtensionsScreen({
     })),
   ];
   const availableChoices: ServiceChoice[] = available
-    .filter(
-      value => !plugins.some(plugin => plugin.manifest.id === value.id),
-    )
+    .filter(value => !plugins.some(plugin => plugin.manifest.id === value.id))
     .map(manifest => ({
       kind: 'plugin' as const,
       key: `plugin:${manifest.id}`,
       manifest,
     }));
-  const choices =
-    tab === 'installed' ? installedChoices : availableChoices;
-  const current =
-    choices.find(value => value.key === selected) ?? choices[0];
-  const currentPlugin =
-    current?.kind === 'plugin' ? current.plugin : undefined;
+  const choices = tab === 'installed' ? installedChoices : availableChoices;
+  const current = choices.find(value => value.key === selected) ?? choices[0];
+  const currentPlugin = current?.kind === 'plugin' ? current.plugin : undefined;
   const run = (action: () => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setError(false);
     action()
-      .catch(() => setError(true))
+      .catch(() => {
+        if (alive.current) setError(true);
+      })
       .finally(() => {
         busyRef.current = false;
-        setBusy(false);
+        if (alive.current) setBusy(false);
       });
   };
+  const name =
+    current?.kind === 'addon' ? current.addon.name : current?.manifest.name;
+  const status =
+    current?.kind === 'addon'
+      ? current.addon.enabled
+        ? fr.enabled
+        : fr.disabled
+      : currentPlugin
+      ? labels[currentPlugin.status]
+      : fr.availableServices;
   return (
-    <View style={styles.page} testID="service-manager">
-      <Copy style={styles.title}>{fr.manageServices}</Copy>
-      <View style={styles.tabs}>
+    <View style={management.page} testID="service-manager">
+      <View style={management.heading}>
+        <Copy style={management.title}>{fr.manageServices}</Copy>
         {openAddons && (
           <Button
             id="extensions-packages"
@@ -125,207 +144,180 @@ export function ExtensionsScreen({
             onPress={openAddons}
           />
         )}
-        <Button
-          id="extensions-installed"
-          title={fr.installedServices}
-          primary={tab === 'installed'}
-          onPress={() => {
-            setTab('installed');
-            setSelected(installedChoices[0]?.key);
-          }}
-        />
-        <Button
-          id="extensions-available"
-          title={fr.availableServices}
-          primary={tab === 'available'}
-          onPress={() => {
-            setTab('available');
-            setSelected(availableChoices[0]?.key);
-          }}
-        />
       </View>
-      <View style={styles.body}>
-        <ScrollView
-          style={styles.list}
-          contentContainerStyle={{ gap: 10, padding: 6 }}
-          focusable={false}
-          removeClippedSubviews={false}
-        >
-          {choices.map(choice => {
-            const id =
-              choice.kind === 'plugin'
-                ? choice.manifest.id
-                : choice.addon.id;
-            const name =
-              choice.kind === 'plugin'
-                ? choice.manifest.name
-                : choice.addon.name;
-            const description =
-              choice.kind === 'plugin'
-                ? fr.builtIn
-                : `${fr.addonService} · ${
-                    fr.addonCategories[choice.addon.category]
-                  }`;
-            return (
-              <MetroTile
-                key={choice.key}
-                id={`extension-${choice.kind === 'addon' ? 'addon-' : ''}${id}`}
-                variant="control"
-                label={name}
-                selected={current?.key === choice.key}
-                onPress={() => setSelected(choice.key)}
-                style={[
-                  styles.row,
-                  current?.key === choice.key && styles.selected,
-                ]}
-              >
-                <Copy lines={1} style={styles.name}>
-                  {name}
-                </Copy>
-                <Copy style={styles.meta}>{description}</Copy>
-              </MetroTile>
-            );
-          })}
-          {!choices.length && (
-            <Copy style={styles.description}>{fr.noAvailableServices}</Copy>
-          )}
-        </ScrollView>
-        {current && (
-          <View style={styles.detail}>
-            {current.kind === 'addon' ? (
-              <>
-                <Copy style={styles.detailTitle}>{current.addon.name}</Copy>
-                <Copy style={styles.description}>
-                  {fr.addonService} ·{' '}
-                  {fr.addonCategories[current.addon.category]}
-                </Copy>
-                <Copy style={styles.meta}>
-                  {current.addon.id} · v{current.addon.version} ·{' '}
-                  {current.addon.license}
-                </Copy>
-                <View style={styles.permissions}>
-                  <Copy style={styles.label}>{fr.addonDomainsHeading}</Copy>
-                  <Copy style={styles.description}>
-                    {current.addon.domains.join('\n')}
-                  </Copy>
-                </View>
-                <Copy style={styles.description}>{fr.addonReview}</Copy>
-                <Copy style={styles.description}>
-                  {current.addon.enabled ? fr.enabled : fr.disabled}
-                </Copy>
-                <Button
-                  id={`toggle-addon-${current.addon.id}`}
-                  title={
-                    busy
-                      ? fr.initializing
-                      : current.addon.enabled
-                      ? fr.addonDisable
-                      : fr.addonEnable
-                  }
-                  primary={!current.addon.enabled}
-                  onPress={() =>
-                    run(() =>
-                      setAddonEnabled(
-                        current.addon.id,
-                        !current.addon.enabled,
-                      ),
-                    )
-                  }
-                />
-                {current.addon.enabled && (
-                  <Button
-                    id={`browse-addon-${current.addon.id}`}
-                    title={fr.addonOpenCatalog}
-                    onPress={() => openAddonCatalog(current.addon.id)}
-                  />
-                )}
-              </>
-            ) : (
-              <>
-                <Copy style={styles.detailTitle}>
-                  {current.manifest.name}
-                </Copy>
-                <Copy style={styles.description}>
-                  {current.manifest.description}
-                </Copy>
-                <Copy style={styles.meta}>
-                  {current.manifest.author} · v{current.manifest.version} ·{' '}
-                  {current.manifest.license}
-                </Copy>
-                <View style={styles.permissions}>
-                  <Copy style={styles.label}>{fr.permissions}</Copy>
-                  <Copy style={styles.description}>{fr.noPermissions}</Copy>
-                </View>
-                <Copy style={styles.description}>
-                  {currentPlugin
-                    ? labels[currentPlugin.status]
-                    : fr.availableServices}
-                </Copy>
-                {currentPlugin ? (
-                  <Button
-                    id={`toggle-${currentPlugin.instanceId}`}
-                    title={
-                      busy
-                        ? fr.initializing
-                        : currentPlugin.status === 'ready'
-                        ? fr.disable
-                        : currentPlugin.status === 'error'
-                        ? fr.retry
-                        : fr.enable
-                    }
-                    primary={currentPlugin.status !== 'ready'}
-                    onPress={() => {
-                      const { instanceId, status } = currentPlugin;
-                      run(() =>
-                        manager.setEnabled(instanceId, status !== 'ready'),
-                      );
-                    }}
-                  />
+      <Copy style={management.hint}>{fr.serviceManagerNotice}</Copy>
+      <ManagementTabs
+        items={[
+          {
+            id: 'extensions-installed',
+            value: 'installed',
+            label: fr.installedServices,
+          },
+          {
+            id: 'extensions-available',
+            value: 'available',
+            label: fr.availableServices,
+          },
+        ]}
+        active={tab}
+        select={value => {
+          if (busyRef.current) return;
+          setTab(value === 'available' ? 'available' : 'installed');
+          setSelected(
+            (value === 'available' ? availableChoices : installedChoices)[0]
+              ?.key,
+          );
+        }}
+      />
+      <View style={management.body}>
+        <ManagementList
+          items={choices.map(choice => ({
+            key: choice.key,
+            id: `extension-${
+              choice.kind === 'addon'
+                ? 'addon-' + choice.addon.id
+                : choice.manifest.id
+            }`,
+            name:
+              choice.kind === 'addon'
+                ? choice.addon.name
+                : choice.manifest.name,
+            caption:
+              choice.kind === 'addon'
+                ? `${fr.addonCategories[choice.addon.category]} / ${
+                    choice.addon.enabled ? fr.enabled : fr.disabled
+                  }`
+                : fr.builtIn,
+          }))}
+          selected={current?.key}
+          select={setSelected}
+          empty={fr.noAvailableServices}
+        />
+        <View style={management.detail} testID="service-details">
+          {current ? (
+            <>
+              <Copy lines={1} style={management.detailTitle}>
+                {name}
+              </Copy>
+              <Copy lines={1} style={management.caption}>
+                {status} / v
+                {current.kind === 'addon'
+                  ? current.addon.version
+                  : current.manifest.version}{' '}
+                /{' '}
+                {current.kind === 'addon'
+                  ? current.addon.license
+                  : current.manifest.license}
+              </Copy>
+              <View style={management.actions} testID="service-primary-actions">
+                {current.kind === 'addon' ? (
+                  <>
+                    <Button
+                      id={`toggle-addon-${current.addon.id}`}
+                      title={
+                        busy
+                          ? fr.initializing
+                          : current.addon.enabled
+                          ? fr.addonDisable
+                          : fr.addonEnable
+                      }
+                      primary={!current.addon.enabled}
+                      onPress={() =>
+                        run(() =>
+                          setAddonEnabled(
+                            current.addon.id,
+                            !current.addon.enabled,
+                          ),
+                        )
+                      }
+                    />
+                    {current.addon.enabled &&
+                      current.addon.category === 'video' && (
+                        <Button
+                          id={`browse-addon-${current.addon.id}`}
+                          title={fr.serviceOpenCatalog}
+                          primary
+                          onPress={() => openAddonCatalog(current.addon.id)}
+                        />
+                      )}
+                  </>
+                ) : currentPlugin ? (
+                  <>
+                    <Button
+                      id={`toggle-${currentPlugin.instanceId}`}
+                      title={
+                        busy
+                          ? fr.initializing
+                          : currentPlugin.status === 'ready'
+                          ? fr.disable
+                          : currentPlugin.status === 'error'
+                          ? fr.retry
+                          : fr.enable
+                      }
+                      primary={currentPlugin.status !== 'ready'}
+                      onPress={() =>
+                        run(() =>
+                          manager.setEnabled(
+                            currentPlugin.instanceId,
+                            currentPlugin.status !== 'ready',
+                          ),
+                        )
+                      }
+                    />
+                    {currentPlugin.status === 'ready' && (
+                      <Button
+                        id={`browse-${currentPlugin.instanceId}`}
+                        title={fr.serviceOpenCatalog}
+                        primary
+                        onPress={() =>
+                          openAddonCatalog(currentPlugin.instanceId)
+                        }
+                      />
+                    )}
+                  </>
                 ) : (
                   <Button
                     id={`add-${current.manifest.id}`}
                     title={busy ? fr.initializing : fr.addBuiltIn}
                     primary
-                    onPress={() => {
-                      setSelected(current.key);
+                    onPress={() =>
                       run(async () => {
                         await add(current.manifest.id);
-                        setSelected(current.key);
-                        setTab('installed');
-                      });
-                    }}
+                        if (alive.current) {
+                          setSelected(current.key);
+                          setTab('installed');
+                        }
+                      })
+                    }
                   />
                 )}
-              </>
-            )}
-          </View>
-        )}
+              </View>
+              <Copy lines={2} style={management.hint}>
+                {current.kind === 'addon'
+                  ? fr.addonReview
+                  : current.manifest.description}
+              </Copy>
+              {current.kind === 'addon' ? (
+                <DomainPermissions
+                  key={current.addon.id}
+                  domains={current.addon.domains}
+                  id="service"
+                />
+              ) : (
+                <View style={management.permissions}>
+                  <Copy style={management.sectionTitle}>{fr.permissions}</Copy>
+                  <Copy style={management.hint}>{fr.noPermissions}</Copy>
+                </View>
+              )}
+            </>
+          ) : (
+            <Copy style={management.hint}>{fr.noAvailableServices}</Copy>
+          )}
+        </View>
       </View>
-      <Copy style={styles.notice}>
-        {error ? fr.error : fr.serviceManagerNotice}
+      <Copy style={management.notice}>
+        {error ? fr.error : busy ? fr.initializing : ''}
       </Copy>
     </View>
   );
 }
-const styles = StyleSheet.create({
-  page: { flex: 1, width: 1104, alignSelf: 'center' },
-  title: { fontSize: 34, fontWeight: '200', marginBottom: 20 },
-  tabs: { flexDirection: 'row', gap: 12, marginBottom: 22 },
-  body: { flex: 1, flexDirection: 'row', gap: 28 },
-  list: { width: 320, flexGrow: 0 },
-  row: { height: 88, padding: 16, backgroundColor: theme.colors.surface },
-  selected: { backgroundColor: theme.colors.accent },
-  name: { fontSize: 20, fontWeight: '300' },
-  meta: { fontSize: 11, color: theme.colors.dim, marginTop: 8 },
-  detail: {
-    flex: 1,
-    padding: 26,
-    backgroundColor: theme.colors.surface,
-    gap: 16,
-  },
-  detailTitle: { fontSize: 32, fontWeight: '200' },
-  description: { fontSize: 16, lineHeight: 24, color: theme.colors.muted },
-  permissions: { gap: 8 },
-  label: { fontSize: 18 },
-  notice: { fontSize: 11, color: theme.colors.dim, marginTop: 16 },
-});
