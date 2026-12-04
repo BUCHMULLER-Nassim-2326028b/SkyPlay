@@ -4,6 +4,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { MetroIcon, MetroTile, theme } from '@skyplay/metro-ui';
 import { Copy } from './Primitives';
 import { fr } from '../configuration/strings';
+import { ToolsSurface } from '../navigation/NativeTools';
 
 /** Secondary routes share a quiet header, aligned with the content canvas. */
 export function ScreenHeader({
@@ -13,6 +14,7 @@ export function ScreenHeader({
   search,
   sourcePicker,
   menuRef,
+  nativeTools = false,
   hasCategoryRail = false,
   overVideo = false,
   style,
@@ -23,6 +25,7 @@ export function ScreenHeader({
   search?: () => void;
   sourcePicker?: () => void;
   menuRef: React.RefObject<View | null>;
+  nativeTools?: boolean;
   hasCategoryRail?: boolean;
   overVideo?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -62,7 +65,11 @@ export function ScreenHeader({
           {title}
         </Copy>
       </View>
-      <View style={styles.commands}>
+      <ToolsSurface
+        style={styles.commands}
+        testID="screen-header-tools"
+        nativeNavigation={nativeTools}
+      >
         {search && (
           <MetroTile
             id="catalog-search"
@@ -131,7 +138,7 @@ export function ScreenHeader({
             </Copy>
           </View>
         </MetroTile>
-      </View>
+      </ToolsSurface>
     </View>
   );
 }

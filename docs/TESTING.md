@@ -2,7 +2,7 @@
 
 ## Rail TV, sélecteur de source et focus — non vérifiés
 
-Le rail À la une / Chaînes / Guide, l’accès aux sources depuis l’en-tête et le contraste des cartes ont été modifiés. Aucun test, lint, typecheck ni build n’a été lancé pour cette tranche, conformément à la consigne de suspendre les validations. Le parcours de focus et le rendu des cartes restent à vérifier sur Android TV.
+Le rail À la une / Chaînes / Guide réutilise désormais le contrôleur Kotlin partagé avec l’accueil ; ses transferts vers l’en-tête et le contenu, ses événements de sélection, les mesures du fallback React et le défilement des rangées ont été modifiés. Aucun test, lint, typecheck ni build n’a été lancé pour cette tranche, conformément à la consigne de suspendre les validations. La compilation native, le parcours, la fluidité et le rendu restent à vérifier sur Android TV.
 
 ## Aperçu TV audible et navigation latérale — en attente
 

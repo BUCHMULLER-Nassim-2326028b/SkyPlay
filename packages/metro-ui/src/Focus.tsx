@@ -18,7 +18,12 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import {theme} from './theme';
 import {playInterfaceSound} from './InterfaceAudio';
 import {useMotion} from './Motion';
-import {hasHorizontalNeighbor, hasNeighborAbove} from './FocusGeometry';
+import {
+  hasHorizontalNeighbor,
+  hasNeighborAbove,
+  isInBeamBelow,
+  nearestAboveInBeam,
+} from './FocusGeometry';
 import type {FocusDirection, FocusRect} from './FocusGeometry';
 import {
   NativeFocusSurface,
@@ -68,7 +73,12 @@ class NativeFocusRegistry implements FocusNavigator {
     right: null,
   };
   private barTarget: Target | null = null;
-  private links = new Map<string, {left: number; right: number; up: number}>();
+  private barRect: FocusRect | null = null;
+  private barUpLink = -1;
+  private links = new Map<
+    string,
+    {left: number; right: number; up: number; down: number}
+  >();
   private entranceOrder = new Map<string, number>();
   entranceIndex(id: string) {
     const known = this.entranceOrder.get(id);
@@ -88,15 +98,24 @@ class NativeFocusRegistry implements FocusNavigator {
     this.entranceOrder.clear();
     this.boundaryTargets = {left: null, right: null};
     this.barTarget = null;
+    this.barRect = null;
+    this.barUpLink = -1;
   }
   boundaries(
     left: Target | null,
     right: Target | null,
     bar: Target | null = this.barTarget,
   ) {
+    if (this.barTarget && (this.barTarget !== bar || this.barUpLink !== -1)) {
+      this.barTarget.setNativeProps({nextFocusUp: -1});
+    }
     this.boundaryTargets = {left, right};
     this.barTarget = bar;
-    if (this.tracksGeometry()) this.refresh();
+    this.barRect = null;
+    this.barUpLink = -1;
+    if (this.tracksGeometry()) {
+      this.refresh();
+    }
     this.applyBoundaries();
   }
   registerBarBoundary(target: Target) {
@@ -130,12 +149,48 @@ class NativeFocusRegistry implements FocusNavigator {
       !!this.barTarget
     );
   }
-  private applyBoundaries() {
-    if (!this.hasBoundaries()) return;
+  private measureBarTarget(target: Target) {
+    target.measureInWindow((x, y, width, height) => {
+      if (this.barTarget !== target) return;
+      this.barRect =
+        width > 0 && height > 0 ? {x, y, width, height} : null;
+      this.applyBoundaries();
+    });
+  }
+  private applyBarBoundary() {
+    const bar = this.barTarget;
+    if (!bar) return;
+    const id = this.barRect
+      ? nearestAboveInBeam(
+          this.barRect,
+          this.rects,
+          candidate => this.roles.get(candidate) === 'tool',
+        )
+      : undefined;
+    const target = id ? this.targets.get(id) : undefined;
+    const link = target ? findNodeHandle(target) ?? -1 : -1;
+    if (link === this.barUpLink) return;
+    this.barUpLink = link;
+    bar.setNativeProps({nextFocusUp: link});
+  }
+  private applyBoundaries(id?: string) {
+    if (!this.hasBoundaries() && this.links.size === 0) return;
+    this.applyBarBoundary();
     const completeContentGeometry = [...this.targets.keys()]
       .filter(id => this.roles.get(id) !== 'tool')
       .every(id => this.rects.has(id));
-    for (const [id, target] of this.targets) {
+    const targetIds = id
+      ? this.targets.has(id)
+        ? [id]
+        : []
+      : [...this.targets.keys()];
+    for (const targetId of targetIds) {
+      const target = this.targets.get(targetId);
+      if (!target) continue;
+      const id = targetId;
+      const sourceRect = this.rects.get(id);
+      const barTarget = this.barTarget;
+      const barRect = this.barRect;
       const link = {
         up:
           completeContentGeometry &&
@@ -147,6 +202,14 @@ class NativeFocusRegistry implements FocusNavigator {
           ) &&
           this.barTarget
             ? findNodeHandle(this.barTarget) ?? -1
+            : -1,
+        down:
+          this.roles.get(id) === 'tool' &&
+          barTarget &&
+          barRect &&
+          sourceRect &&
+          isInBeamBelow(sourceRect, barRect)
+            ? findNodeHandle(barTarget) ?? -1
             : -1,
         left:
           !this.hasNeighbor(id, 'left') && this.boundaryTargets.left
@@ -161,15 +224,20 @@ class NativeFocusRegistry implements FocusNavigator {
       if (
         previous?.left === link.left &&
         previous.right === link.right &&
-        previous.up === link.up
+        previous.up === link.up &&
+        previous.down === link.down
       ) {
         continue;
       }
       this.links.set(id, link);
+      const shouldSetDown =
+        (this.roles.get(id) === 'tool' && link.down !== -1) ||
+        (previous?.down !== undefined && previous.down !== -1);
       target.setNativeProps({
         nextFocusLeft: link.left,
         nextFocusRight: link.right,
         nextFocusUp: link.up,
+        ...(shouldSetDown ? {nextFocusDown: link.down} : {}),
       });
     }
   }
@@ -217,7 +285,7 @@ class NativeFocusRegistry implements FocusNavigator {
       });
     };
   }
-  update(id: string, rect: FocusRect) {
+  update(id: string, rect: FocusRect, focused = false) {
     if (!this.targets.has(id)) {
       return;
     }
@@ -232,17 +300,33 @@ class NativeFocusRegistry implements FocusNavigator {
       return;
     }
     this.rects.set(id, rect);
-    this.notify();
+    if (focused) this.applyBoundaries(id);
+    else this.notify();
   }
-  private measureTarget(id: string, target: Target) {
+  private measureTarget(id: string, target: Target, focused = false) {
     if (!this.tracksGeometry()) return;
     target.measureInWindow((x, y, width, height) => {
       if (this.targets.get(id) === target && width > 0 && height > 0) {
-        this.update(id, {x, y, width, height});
+        const previous = this.rects.get(id);
+        const rect = {x, y, width, height};
+        const moved =
+          previous !== undefined &&
+          (Math.abs(previous.x - rect.x) > 2 ||
+            Math.abs(previous.y - rect.y) > 2 ||
+            Math.abs(previous.width - rect.width) > 2 ||
+            Math.abs(previous.height - rect.height) > 2);
+        this.update(id, rect, focused && !moved);
+        if (focused && moved) this.refresh();
       }
     });
   }
-  refresh() {
+  refresh(id?: string) {
+    if (id) {
+      const target = this.targets.get(id);
+      if (target) this.measureTarget(id, target, true);
+      return;
+    }
+    if (this.barTarget) this.measureBarTarget(this.barTarget);
     for (const [id, target] of this.targets) {
       this.measureTarget(id, target);
     }
@@ -586,7 +670,7 @@ export function MetroTile({
           setPreferred(false);
           if (!scope?.nativeGeometry) measure();
           if (registerFocus && registry?.tracksGeometry()) {
-            registry?.refresh();
+            registry?.refresh(id);
           }
           if (!nativeFeedback) setFocused(true);
           if (scope) {

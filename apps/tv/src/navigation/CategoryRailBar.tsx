@@ -24,6 +24,7 @@ export function CategoryRailBar<T extends string>({
   nativeEnabled = true,
   nextFocusDown,
   destinationRef,
+  focusScope,
   enabled = true,
   revision = 0,
   entryIds = [],
@@ -41,6 +42,7 @@ export function CategoryRailBar<T extends string>({
   nativeEnabled?: boolean;
   nextFocusDown?: number;
   destinationRef?: React.RefObject<((tag?: number) => void) | null>;
+  focusScope?: string;
   enabled?: boolean;
   revision?: number;
   entryIds?: readonly string[];
@@ -51,7 +53,7 @@ export function CategoryRailBar<T extends string>({
   const resolvedDestination = destinationRef ? destination : nextFocusDown;
   useImperativeHandle(destinationRef, () => setDestination, []);
   const useNativeBar = nativeEnabled && nativeCategoryBar;
-  useFocusBoundary(barRef, enabled && !useNativeBar);
+  useFocusBoundary(barRef, enabled);
   const Surface = useNativeBar ? NativeCategoryBar! : View;
   const choose = (next: T) => {
     if (!enabled || next === active) return;
@@ -73,6 +75,7 @@ export function CategoryRailBar<T extends string>({
           ? {
               groupKeys: pages,
               entryIds,
+              focusScope,
               activeGroup: active,
               selectionRevision: revision,
               activeColor: theme.colors.text,

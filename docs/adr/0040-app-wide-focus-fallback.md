@@ -8,7 +8,9 @@ Les écrans à rail React et contenu indépendant doivent partager une hiérarch
 
 ## Décision
 
-`CategoryRailBar` enregistre automatiquement sa cible comme frontière dans le `FocusScope` partagé lorsqu’il utilise le contrôleur React. Le registre mesure les cibles de contenu, ignore les commandes de rôle `tool`, puis donne `nextFocusUp` au rail aux cibles situées au bord supérieur de chaque colonne. Les rails qui utilisent le contrôleur natif conservent leurs règles actuelles.
+`CategoryRailBar` enregistre automatiquement sa cible comme frontière dans le `FocusScope` partagé lorsqu’il utilise le contrôleur React.
+Le registre mesure les cibles de contenu, ignore les commandes de rôle `tool`, puis donne `nextFocusUp` au rail aux cibles situées au bord supérieur de chaque colonne.
+Il donne aussi `nextFocusDown` des outils de l’en-tête placés au-dessus du rail et dans son faisceau horizontal, ainsi que `nextFocusUp` du rail vers l’outil d’en-tête le plus proche. Lors d’un déplacement, seule la cible focalisée est remesurée ; les autres géométries sont conservées jusqu’à une mise à jour de layout. Les rails qui utilisent le contrôleur natif conservent leurs règles actuelles.
 
 Après une flèche D-pad, `MainActivity` retente aussi la recherche spatiale native au prochain tour UI si le dispatch n’a pas déplacé le focus, et seulement si la cible d’origine porte toujours le focus. Cette seconde voie préserve les pièges `TVFocusGuideView` et les contrôleurs directionnels dédiés.
 

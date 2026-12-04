@@ -12,6 +12,7 @@ export const NativeCategoryBar = nativeCategoryBar
       ViewProps & {
         groupKeys?: readonly string[];
         entryIds?: readonly string[];
+        focusScope?: string;
         activeGroup?: string;
         selectionRevision?: number;
         activeColor?: ColorValue;
@@ -22,18 +23,27 @@ export const NativeCategoryBar = nativeCategoryBar
   : null;
 
 export type CategorySelection = { group: Hub; revision: number };
-export function parseCategorySelection(
+export function parseCategorySelectionFor<T extends string>(
   value: unknown,
-): CategorySelection | null {
+  groups: readonly T[],
+): { group: T; revision: number } | null {
   if (!value || typeof value !== 'object') return null;
   const { group, revision } = value as Record<string, unknown>;
   if (
     typeof group !== 'string' ||
-    !HUBS.some(hub => hub === group) ||
     typeof revision !== 'number' ||
     !Number.isSafeInteger(revision) ||
     revision < 0
   )
     return null;
-  return { group: group as Hub, revision };
+  const acceptedGroup = groups.find(candidate => candidate === group);
+  return acceptedGroup === undefined
+    ? null
+    : { group: acceptedGroup, revision };
+}
+
+export function parseCategorySelection(
+  value: unknown,
+): CategorySelection | null {
+  return parseCategorySelectionFor(value, HUBS);
 }

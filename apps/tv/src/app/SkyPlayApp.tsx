@@ -71,7 +71,7 @@ import {
   parseCategorySelection,
 } from '../navigation/NativeCategoryBar';
 import type { CategorySelection } from '../navigation/NativeCategoryBar';
-import { NativeTools, nativeToolNavigation } from '../navigation/NativeTools';
+import { ToolsSurface, nativeToolNavigation } from '../navigation/NativeTools';
 import { HUBS, HubRail } from '../navigation/rail';
 import type { FocusZone, HubPosition } from '../navigation/rail';
 import { acceptsFocus } from '../navigation/focusIntent';
@@ -95,7 +95,6 @@ type Route =
   | { kind: 'browse'; serviceId?: string; name?: string }
   | { kind: 'settings' | 'catalog' | 'addons' };
 const hubs = HUBS;
-const ToolsSurface = nativeToolNavigation ? NativeTools! : View;
 const keyOfRoute = (route: Route) =>
   route.kind === 'hub'
     ? route.hub
@@ -1038,9 +1037,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
                     <ToolsSurface
                       testID="header-tools"
                       style={styles.tools}
-                      {...(nativeToolNavigation
-                        ? { navigationEnabled: !menuOpen }
-                        : {})}
+                      navigationEnabled={!menuOpen}
                     >
                       <MetroTile
                         id="header-menu"
@@ -1125,6 +1122,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
                   back={back}
                   menu={openMenu}
                   menuRef={menuButtonRef}
+                  nativeTools={route.kind === 'tv'}
                   sourcePicker={
                     route.kind === 'tv'
                       ? () => tvSourcePickerRef.current?.()

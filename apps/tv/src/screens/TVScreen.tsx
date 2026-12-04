@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import {
   ActivityIndicator,
@@ -36,6 +36,10 @@ import { tvClock } from './tvGuideModel';
 import { TVHomeRails } from './TVHomeRails';
 import { coreTV } from '../tv/core';
 import { CategoryRailBar } from '../navigation/CategoryRailBar';
+import {
+  nativeCategoryBar,
+  parseCategorySelectionFor,
+} from '../navigation/NativeCategoryBar';
 
 export type TVView = 'home' | 'countries' | 'channels' | 'guide';
 const tvRailPages = ['home', 'channels', 'guide'] as const;
@@ -204,6 +208,8 @@ export function TVScreen({
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
   const accountHydrated = useRef(false);
   const [view, setView] = useState(position.view);
+  const [railRevision, setRailRevision] = useState(0);
+  const railRevisionRef = useRef(0);
   const viewRailRef = useRef<View>(null);
   const viewRailFocused = useRef(false);
   const railPressed = useRef(new Set<string>());
@@ -316,15 +322,24 @@ export function TVScreen({
     },
     [position, scope],
   );
+  const syncRailRevision = useCallback((received?: number) => {
+    if (received !== undefined && received <= railRevisionRef.current)
+      return false;
+    const next = received ?? railRevisionRef.current + 1;
+    railRevisionRef.current = next;
+    setRailRevision(next);
+    return true;
+  }, []);
   const selectRailView = useCallback(
-    (next: TVRailPage) => {
+    (next: TVRailPage, receivedRevision?: number) => {
+      if (!syncRailRevision(receivedRevision)) return;
       const nextView: TVView = next === 'channels' ? 'countries' : next;
       focusIntent.current = undefined;
       focusRequested.current = false;
       position.view = nextView;
       setView(nextView);
     },
-    [position],
+    [position, syncRailRevision],
   );
   useEffect(() => {
     if (!enabled) return;
@@ -348,13 +363,16 @@ export function TVScreen({
   }, [position, id, sourceId, view, country, group, last]);
   const go = useCallback(
     (next: TVView) => {
+      const currentRail = view === 'home' ? 'home' : view === 'guide' ? 'guide' : 'channels';
+      const nextRail = next === 'home' ? 'home' : next === 'guide' ? 'guide' : 'channels';
+      if (currentRail !== nextRail) syncRailRevision();
       position.view = next;
       focusIntent.current = undefined;
       focusRequested.current = true;
       setView(next);
       requestAnimationFrame(() => viewRailRef.current?.requestTVFocus?.());
     },
-    [position],
+    [position, view, syncRailRevision],
   );
   backHandlerRef.current = () => {
     if (sourcePickerOpen) {
@@ -368,6 +386,17 @@ export function TVScreen({
   useEffect(() => {
     if (!enabled) setSourcePickerOpen(false);
   }, [enabled]);
+  useEffect(() => {
+    if (!nativeCategoryBar) return;
+    const subscription = DeviceEventEmitter.addListener(
+      'skyplayCategoryChanged',
+      (value: unknown) => {
+        const selection = parseCategorySelectionFor(value, tvRailPages);
+        if (selection) selectRailView(selection.group, selection.revision);
+      },
+    );
+    return () => subscription.remove();
+  }, [selectRailView]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -647,25 +676,29 @@ export function TVScreen({
     ({ viewableItems }: { viewableItems: { item: TVChannel }[] }) =>
       setVisible(viewableItems.map(value => value.item.id)),
   ).current;
-  const guideChannels: Channel[] = channels.map((channel, index) => {
-    const schedule = programs[channel.id] ?? [];
-    const current = currentProgram(schedule, now);
-    const image = current?.imageUrl ?? channel.logo;
-    return {
-      id: channel.id,
-      key: channel.id,
-      pluginId: id ?? '',
-      instanceId: id ?? '',
-      name: channel.name.slice(0, 80),
-      number: index + 1,
-      artwork: image ? { uri: image } : null,
-      current: current?.title ?? fr.tvNoProgram,
-      next: '',
-      start: current ? tvClock(current.startsAt) : '00:00',
-      end: current ? tvClock(current.endsAt) : '00:00',
-      programs: schedule,
-    };
-  });
+  const guideChannels: Channel[] = useMemo(
+    () =>
+      channels.map((channel, index) => {
+        const schedule = programs[channel.id] ?? [];
+        const current = currentProgram(schedule, now);
+        const image = current?.imageUrl ?? channel.logo;
+        return {
+          id: channel.id,
+          key: channel.id,
+          pluginId: id ?? '',
+          instanceId: id ?? '',
+          name: channel.name.slice(0, 80),
+          number: index + 1,
+          artwork: image ? { uri: image } : null,
+          current: current?.title ?? fr.tvNoProgram,
+          next: '',
+          start: current ? tvClock(current.startsAt) : '00:00',
+          end: current ? tvClock(current.endsAt) : '00:00',
+          programs: schedule,
+        };
+      }),
+    [channels, programs, now, id],
+  );
   const activeRailPage: TVRailPage =
     view === 'countries' ? 'channels' : view;
   const rememberedViewFocus = position.focusByView?.[view];
@@ -707,7 +740,7 @@ export function TVScreen({
     railDestination.current?.(tag ?? undefined);
   }, [navigator, railEntryId, channels, countries, view, error]);
   useTVEventHandler(event => {
-    if (!enabled || !viewRailFocused.current) return;
+    if (nativeCategoryBar || !enabled || !viewRailFocused.current) return;
     if (event.eventType === 'down') {
       if (event.eventKeyAction === 1 && railPressed.current.delete('down'))
         return;
@@ -760,8 +793,12 @@ export function TVScreen({
           barRef={viewRailRef}
           preferred={initialFocus === 'tv-view-rail'}
           destinationRef={railDestination}
+          entryIds={tvRailPages.map(page =>
+            page === activeRailPage ? railEntryId ?? '' : '',
+          )}
+          focusScope={navigator.current?.group}
+          revision={railRevision}
           enabled={enabled}
-          nativeEnabled={false}
           onSelect={selectRailView}
           onFocus={() => {
             viewRailFocused.current = true;

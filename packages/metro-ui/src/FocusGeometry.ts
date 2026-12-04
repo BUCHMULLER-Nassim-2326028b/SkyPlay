@@ -1,6 +1,48 @@
 export type FocusRect = {x: number; y: number; width: number; height: number};
 export type FocusDirection = 'left' | 'right';
 
+export function isInBeamBelow(source: FocusRect, target: FocusRect): boolean {
+  const overlap =
+    Math.min(source.x + source.width, target.x + target.width) -
+    Math.max(source.x, target.x);
+  return (
+    source.y + source.height / 2 < target.y + target.height / 2 - 2 &&
+    overlap > Math.min(source.width, target.width) * 0.25
+  );
+}
+
+export function nearestAboveInBeam(
+  source: FocusRect,
+  candidates: ReadonlyMap<string, FocusRect>,
+  isCandidate: (id: string) => boolean = () => true,
+): string | undefined {
+  const sourceCenterX = source.x + source.width / 2;
+  const sourceCenterY = source.y + source.height / 2;
+  let nearest: string | undefined;
+  let nearestDistance = Infinity;
+  for (const [id, target] of candidates) {
+    if (!isCandidate(id)) continue;
+    const targetCenterY = target.y + target.height / 2;
+    const overlap =
+      Math.min(source.x + source.width, target.x + target.width) -
+      Math.max(source.x, target.x);
+    if (
+      targetCenterY >= sourceCenterY - 2 ||
+      overlap <= Math.min(source.width, target.width) * 0.25
+    ) {
+      continue;
+    }
+    const dx = sourceCenterX - (target.x + target.width / 2);
+    const dy = sourceCenterY - targetCenterY;
+    const distance = dx * dx + dy * dy;
+    if (distance < nearestDistance) {
+      nearest = id;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 export function hasNeighborAbove(
   rects: ReadonlyMap<string, FocusRect>,
   id: string,

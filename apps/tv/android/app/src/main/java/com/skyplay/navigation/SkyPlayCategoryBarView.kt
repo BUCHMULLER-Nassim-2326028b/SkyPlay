@@ -31,6 +31,7 @@ import java.util.WeakHashMap
 class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : ReactViewGroup(reactContext) {
   var groups = emptyList<String>()
   var entries = emptyList<String>()
+  var focusScope = ""
   var requestedGroup = ""
   var acknowledgedRevision = 0
   var activeColor = 0
@@ -146,6 +147,34 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
     return findRail(rootView)?.also { rail = WeakReference(it) }
   }
 
+  private fun findEntry(view: View, scope: String, entry: String): View? {
+    val id = view.getTag(R.id.view_tag_native_id) as? String
+    if (
+      view.isFocusable &&
+      view.isShown &&
+      (id == "skyplay-focus-tile-$scope-$entry" ||
+        id == "skyplay-focus-action-$scope-$entry")
+    ) return view
+    if (view is ViewGroup) {
+      for (index in 0 until view.childCount) {
+        findEntry(view.getChildAt(index), scope, entry)?.let { return it }
+      }
+    }
+    return null
+  }
+
+  private fun focusEntry(entry: String?): Boolean {
+    if (entry.isNullOrEmpty()) return false
+    if (focusScope.isEmpty()) return false
+    return findEntry(rootView, focusScope, entry)?.requestFocus(View.FOCUS_DOWN) ?: false
+  }
+
+  private fun focusNextDown(): Boolean {
+    val current = findFocus() ?: return false
+    val next = current.focusSearch(View.FOCUS_DOWN) ?: return false
+    return next !== current && next.requestFocus(View.FOCUS_DOWN)
+  }
+
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (!hasFocus() || groups.isEmpty()) return super.dispatchKeyEvent(event)
     val horizontal = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
@@ -156,7 +185,11 @@ class SkyPlayCategoryBarView(private val reactContext: ThemedReactContext) : Rea
     if (!horizontal && event.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return super.dispatchKeyEvent(event)
     if (event.action == KeyEvent.ACTION_DOWN) {
       if (!horizontal) {
-        camera()?.focusGroup(activeGroup, entries.getOrNull(groups.indexOf(activeGroup)))
+        val entry = entries.getOrNull(groups.indexOf(activeGroup))
+        val rail = camera()
+        if (rail?.focusGroup(activeGroup, entry) == true) return true
+        if (focusEntry(entry) || focusNextDown()) return true
+        return super.dispatchKeyEvent(event)
       } else {
         val index = groups.indexOf(activeGroup)
         val next = index + if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
@@ -221,6 +254,8 @@ class SkyPlayCategoryBarManager : ReactViewManager() {
   fun setGroups(view: ReactViewGroup, value: ReadableArray?) { (view as SkyPlayCategoryBarView).groups = strings(value) }
   @ReactProp(name = "entryIds")
   fun setEntries(view: ReactViewGroup, value: ReadableArray?) { (view as SkyPlayCategoryBarView).entries = strings(value) }
+  @ReactProp(name = "focusScope")
+  fun setFocusScope(view: ReactViewGroup, value: String?) { (view as SkyPlayCategoryBarView).focusScope = value ?: "" }
   @ReactProp(name = "activeGroup")
   fun setGroup(view: ReactViewGroup, value: String?) { (view as SkyPlayCategoryBarView).requestedGroup = value ?: "" }
   @ReactProp(name = "selectionRevision", defaultInt = 0)

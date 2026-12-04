@@ -49,9 +49,19 @@ export function TVHomeRails({
   const channelRailRef = React.useRef<ScrollView | null>(null);
   const groupRailRef = React.useRef<ScrollView | null>(null);
   const viewportHeight = React.useRef(0);
+  const scrollOffset = React.useRef(homeScrollOffset);
+  const requestedScrollOffset = React.useRef(homeScrollOffset);
   const [showBottomFade, setShowBottomFade] = React.useState(
     homeScrollOffset < 12,
   );
+  const railOffsets = React.useRef<Record<HomeRail, number>>({
+    channels: 0,
+    groups: 0,
+  });
+  const requestedRailOffsets = React.useRef<Record<HomeRail, number>>({
+    channels: 0,
+    groups: 0,
+  });
   const sectionLayouts = React.useRef<
     Partial<Record<HomeSection, {y: number; height: number}>>
   >({});
@@ -71,8 +81,33 @@ export function TVHomeRails({
   const centerSection = (section: HomeSection) => {
     const layout = sectionLayouts.current[section];
     if (!layout || viewportHeight.current <= 0) return;
+    const currentOffset = scrollOffset.current;
+    const viewportBottom = currentOffset + viewportHeight.current;
+    if (layout.y >= currentOffset && layout.y + layout.height <= viewportBottom) {
+      const requestedBottom =
+        requestedScrollOffset.current + viewportHeight.current;
+      if (
+        layout.y < requestedScrollOffset.current ||
+        layout.y + layout.height > requestedBottom
+      ) {
+        requestedScrollOffset.current = currentOffset;
+        scrollRef.current?.scrollTo({y: currentOffset, animated: false});
+      }
+      return;
+    }
+    const targetOffset = Math.max(
+      0,
+      layout.y + (layout.height - viewportHeight.current) / 2,
+    );
+    if (
+      Math.abs(targetOffset - currentOffset) < 2 ||
+      Math.abs(targetOffset - requestedScrollOffset.current) < 2
+    ) {
+      return;
+    }
+    requestedScrollOffset.current = targetOffset;
     scrollRef.current?.scrollTo({
-      y: Math.max(0, layout.y + (layout.height - viewportHeight.current) / 2),
+      y: targetOffset,
       animated: true,
     });
   };
@@ -80,11 +115,35 @@ export function TVHomeRails({
     const item = railItems.current[rail][id];
     const width = railWidths.current[rail];
     if (!item || width <= 0) return;
+    const currentOffset = railOffsets.current[rail];
+    if (
+      item.x >= currentOffset + 8 &&
+      item.x + item.width <= currentOffset + width - 8
+    ) {
+      const requestedOffset = requestedRailOffsets.current[rail];
+      if (
+        item.x < requestedOffset + 8 ||
+        item.x + item.width > requestedOffset + width - 8
+      ) {
+        requestedRailOffsets.current[rail] = currentOffset;
+        const ref = rail === 'channels' ? channelRailRef : groupRailRef;
+        ref.current?.scrollTo({x: currentOffset, animated: false});
+      }
+      return;
+    }
+    const targetOffset = Math.max(
+      0,
+      item.x + (item.width - width) / 2,
+    );
+    if (
+      Math.abs(targetOffset - currentOffset) < 2 ||
+      Math.abs(targetOffset - requestedRailOffsets.current[rail]) < 2
+    ) {
+      return;
+    }
+    requestedRailOffsets.current[rail] = targetOffset;
     const ref = rail === 'channels' ? channelRailRef : groupRailRef;
-    ref.current?.scrollTo({
-      x: Math.max(0, item.x + (item.width - width) / 2),
-      animated: true,
-    });
+    ref.current?.scrollTo({x: targetOffset, animated: true});
   };
   const onHomeFocus = (section: HomeSection, rail?: HomeRail, id?: string) => {
     centerSection(section);
@@ -102,8 +161,12 @@ export function TVHomeRails({
           contentOffset={{x: 0, y: homeScrollOffset}}
           onScroll={event => {
             const offset = event.nativeEvent.contentOffset.y;
+            scrollOffset.current = offset;
             onHomeScroll(offset);
-            setShowBottomFade(offset < 12);
+            const showFade = offset < 12;
+            setShowBottomFade(current =>
+              current === showFade ? current : showFade,
+            );
           }}
           onLayout={event => {
             viewportHeight.current = event.nativeEvent.layout.height;
@@ -190,6 +253,11 @@ export function TVHomeRails({
                 onLayout={event => {
                   railWidths.current.channels = event.nativeEvent.layout.width;
                 }}
+                onScroll={event => {
+                  railOffsets.current.channels =
+                    event.nativeEvent.contentOffset.x;
+                }}
+                scrollEventThrottle={50}
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.channelRail}
               >
@@ -232,6 +300,10 @@ export function TVHomeRails({
                 onLayout={event => {
                   railWidths.current.groups = event.nativeEvent.layout.width;
                 }}
+                onScroll={event => {
+                  railOffsets.current.groups = event.nativeEvent.contentOffset.x;
+                }}
+                scrollEventThrottle={50}
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.groupRail}
               >
