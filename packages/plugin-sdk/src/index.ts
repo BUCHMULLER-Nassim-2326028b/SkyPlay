@@ -1,6 +1,8 @@
 import {HttpsUrlSchema} from './urls';
 export {HttpsUrlSchema} from './urls';
 import {z} from 'zod';
+export * from './liveTV';
+import {TVProgramSchema} from './liveTV';
 import type {CatalogQuery, CatalogFilters} from './catalogQuery';
 
 /** v0.1 intentionally accepts only the contract implemented by this slice. */
@@ -232,21 +234,11 @@ export type CatalogItem = Media & {
   key: string;
 };
 
-export const TVProgramSchema = z.object({
-  id: z.string().min(1).max(150),
-  title: z.string().min(1).max(150),
-  startsAt: z.number().int().nonnegative(),
-  endsAt: z.number().int().nonnegative(),
-  description: z.string().max(1500).optional(),
-  category: z.string().max(80).optional(),
-}).strict().refine(program => program.endsAt > program.startsAt, 'Invalid programme interval');
-export type TVProgram = z.infer<typeof TVProgramSchema>;
-
 export const ChannelSchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().max(80),
   number: z.number().int().positive(),
-  artwork: z.enum(['orbit', 'dunes', 'forest', 'city', 'ocean', 'moon']),
+  artwork: MediaSchema.shape.artwork,
   current: z.string().max(150),
   next: z.string().max(150),
   start: z.string().regex(/^\d{2}:\d{2}$/),

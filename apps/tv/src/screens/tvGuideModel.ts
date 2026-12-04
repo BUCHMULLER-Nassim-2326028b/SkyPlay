@@ -6,7 +6,7 @@ export const tvClock = (time: number) => new Date(time).toLocaleTimeString('fr-F
 
 /** Compatibility for providers exposing only the current programme. */
 export function channelPrograms(channel: Channel, now: number): TVProgram[] {
-  if (channel.programs?.length) return channel.programs;
+  if (channel.programs) return channel.programs;
   const start = new Date(now); const end = new Date(now);
   const [sh, sm] = channel.start.split(':').map(Number);
   const [eh, em] = channel.end.split(':').map(Number);
@@ -15,7 +15,7 @@ export function channelPrograms(channel: Channel, now: number): TVProgram[] {
   return [{id: `${channel.id}-current`, title: channel.current, startsAt: start.getTime(), endsAt: end.getTime()}];
 }
 export function initialGuideTime(channels: Channel[], now: number) {
-  const anchor = channels.some(channel => channel.programs?.length) ? now : channels[0] ? channelPrograms(channels[0], now)[0]!.startsAt : now;
+  const anchor = channels.some(channel => channel.programs !== undefined) ? now : channels[0] ? channelPrograms(channels[0], now)[0]?.startsAt ?? now : now;
   return Math.floor(anchor / (30 * TV_MINUTE)) * 30 * TV_MINUTE;
 }
 export function guideCells(programs: TVProgram[], start: number, duration = TV_WINDOW) {

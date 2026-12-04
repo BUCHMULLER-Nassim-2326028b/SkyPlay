@@ -64,6 +64,26 @@ test('only the upper edge of each vertical beam links back to the category bar',
   expect(hasNeighborAbove(rects, 'not-mounted')).toBe(true);
 });
 
+test(
+  'header tools do not block the upper content edge from reaching the category bar',
+  () => {
+    const rects = new Map([
+      ['header-back', {x: 0, y: 0, width: 140, height: 44}],
+      ['tv-home-play', {x: 0, y: 280, width: 220, height: 52}],
+      ['channel-card', {x: 0, y: 352, width: 220, height: 150}],
+    ]);
+    const roles = new Map([
+      ['header-back', 'tool'],
+      ['tv-home-play', 'action'],
+      ['channel-card', 'tile'],
+    ]);
+    const isContent = (id: string) => roles.get(id) !== 'tool';
+    expect(hasNeighborAbove(rects, 'tv-home-play')).toBe(true);
+    expect(hasNeighborAbove(rects, 'tv-home-play', isContent)).toBe(false);
+    expect(hasNeighborAbove(rects, 'channel-card', isContent)).toBe(true);
+  },
+);
+
 test('slides accelerate gently, then decelerate without overshooting', () => {
   expect(slideEasing(0)).toBe(0);
   expect(slideEasing(1)).toBe(1);

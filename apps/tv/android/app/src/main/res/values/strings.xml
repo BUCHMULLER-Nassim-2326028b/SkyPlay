@@ -25,4 +25,13 @@
     <string name="catalogue_paused">%1$s : actualisation suspendue, reprise conservée.</string>
     <string name="catalogue_failed">%1$s : échec de l’actualisation, catalogue précédent conservé.</string>
     <string name="catalogue_initial_failed">%1$s : catalogue indisponible. Réessayez depuis les réglages du service.</string>
+    <string name="tv_channels">Chaînes</string>
+    <string name="tv_accounts">Listes et comptes</string>
+    <string name="tv_all_channels">Toutes les chaînes</string>
+    <string name="tv_loading">Chargement…</string>
+    <string name="tv_empty">Aucune chaîne compatible.</string>
+    <string name="tv_no_programme">Horaires indisponibles</string>
+    <string name="tv_load_error">Chargement impossible. Réessayez.</string>
+    <string name="tv_panel_hint">Droite : programmes · OK : regarder · Retour : liste, puis fermer</string>
+    <string name="tv_live_only">Programme à son horaire de diffusion. La lecture se fait en direct.</string>
 </resources>

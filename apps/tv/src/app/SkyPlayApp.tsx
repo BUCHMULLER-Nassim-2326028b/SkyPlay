@@ -75,12 +75,18 @@ import { NativeTools, nativeToolNavigation } from '../navigation/NativeTools';
 import { HUBS, HubRail } from '../navigation/rail';
 import type { FocusZone, HubPosition } from '../navigation/rail';
 import { acceptsFocus } from '../navigation/focusIntent';
+import {TVLandingScreen} from '../screens/TVLandingScreen';
+import {TVScreen, createTVPosition} from '../screens/TVScreen';
+import {TVSourceManager} from '../components/TVSourceManager';
+import {coreTV} from '../tv/core';
 import type { FocusIntent } from '../navigation/focusIntent';
 
 type Route =
   | { kind: 'hub'; hub: Hub }
   | { kind: 'detail'; item: CatalogItem }
   | { kind: 'guide'; channelKey?: string }
+  | { kind: 'tv' }
+  | { kind: 'tv-sources' }
   | { kind: 'genres'; mediaType?: CollectionType; serviceId?: string; name?: string }
   | { kind: 'collection'; mediaType: CollectionType; genre?: string }
   | { kind: 'service'; serviceId: string; name: string }
@@ -148,6 +154,9 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
   const [direction, setDirection] = useState(1);
   const [hasOpenedScreen, setHasOpenedScreen] = useState(false);
   const detailBackRef = useRef<(() => boolean) | null>(null);
+  const tvBackRef = useRef<(() => boolean) | null>(null);
+  const tvSourcePickerRef = useRef<(() => void) | null>(null);
+  const tvPosition = useRef(createTVPosition());
   const [detailPicker, setDetailPicker] = useState<SourcePickerState | null>(
     null,
   );
@@ -227,7 +236,9 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
         group: keyOfRoute(next),
         zone: 'content',
         id:
-          next.kind === 'guide'
+          next.kind === 'tv'
+            ? memory.current.tv ?? 'tv-view-rail'
+            : next.kind === 'guide'
             ? next.channelKey
             : next.kind === 'catalog'
             ? catalogEntries.current[catalogCategory] ??
@@ -252,6 +263,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
     if (detailBackRef.current?.()) {
       return true;
     }
+    if (tvBackRef.current?.()) return true;
     if (routes.length <= 1) {
       return false;
     }
@@ -392,7 +404,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
   const initialForHub = (page: Hub) => {
     if (page === 'home')
       return snapshot.items.length ? 'hero' : snapshot.channels.length ? 'home-program' : 'empty-extensions';
-    if (page === 'live') return snapshot.channels[0]?.key ?? 'empty-extensions';
+    if (page === 'live') return 'tv-entry';
     if (page === 'explore') return snapshot.items[0]?.key ?? 'explore-services';
     return libraryEntry(Object.values(favorites), libraryState);
   };
@@ -419,6 +431,9 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
           ?.key ??
         snapshot.channels[0]?.key ??
         'empty-extensions'
+      : route.kind === 'tv'
+      ? memory.current.tv ?? tvPosition.current.focus ?? 'tv-view-rail'
+      : route.kind === 'tv-sources' ? 'tv-source-add-m3u'
       : route.kind === 'catalog'
       ? catalogCategory === 'catalog-services'
         ? serviceEntry
@@ -459,6 +474,15 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
     catalogBarFocused.current = false;
     if (activeRouteKey.current !== routeKey) {
       return;
+    }
+    if (
+      route.kind === 'tv' &&
+      id !== 'header-back' &&
+      id !== 'header-menu' &&
+      id !== 'tv-source-picker'
+    ) {
+      tvPosition.current.focus = id;
+      (tvPosition.current.focusByView ??= {})[tvPosition.current.view] = id;
     }
     const zone =
       id === 'header-menu'
@@ -668,12 +692,14 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
     else push({ kind });
   };
   const restoreRouteFocus = useCallback((id: string) => {
-    memory.current[activeRouteKey.current] = id;
+    const group = activeRouteKey.current;
+    memory.current[group] = id;
     pendingFocus.current = {
-      group: activeRouteKey.current,
+      group,
       zone: 'content',
       id,
     };
+    navigator.current?.request(id);
   }, []);
   let content: React.ReactNode;
   if (route.kind === 'detail') {
@@ -703,7 +729,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
     content = (
       <AddonsScreen
         restoreFocus={restoreRouteFocus}
-        onOpenCatalog={serviceId => push({kind: 'service', serviceId, name: installedAddons.find(addon => addon.id === serviceId)?.name ?? plugins.find(plugin => plugin.instanceId === serviceId)?.manifest.name ?? fr.videoServices})}
+        onOpenCatalog={serviceId => {if (installedAddons.find(addon => addon.id === serviceId)?.category === 'live-tv') {tvPosition.current.providerId = serviceId; push({kind: 'tv'});} else push({kind: 'service', serviceId, name: installedAddons.find(addon => addon.id === serviceId)?.name ?? plugins.find(plugin => plugin.instanceId === serviceId)?.manifest.name ?? fr.videoServices});}}
       />
     );
   } else if (route.kind === 'extensions') {
@@ -714,7 +740,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
         plugins={plugins}
         installedAddons={installedAddons}
         setAddonEnabled={addonRuntime.enable}
-        openAddonCatalog={serviceId => {const plugin = plugins.find(value => value.instanceId === serviceId); if (plugin?.manifest.capabilities.includes('live-tv') && !plugin.manifest.capabilities.includes('catalog')) push({kind: 'guide'}); else push({kind: 'service', serviceId, name: installedAddons.find(addon => addon.id === serviceId)?.name ?? plugin?.manifest.name ?? fr.videoServices});}}
+        openAddonCatalog={serviceId => {const plugin = plugins.find(value => value.instanceId === serviceId); const addon = installedAddons.find(value => value.id === serviceId); if (addon?.category === 'live-tv' || (plugin?.manifest.capabilities.includes('live-tv') && !plugin.manifest.capabilities.includes('catalog'))) {tvPosition.current.providerId = addon?.id; push({kind: 'tv'});} else push({kind: 'service', serviceId, name: addon?.name ?? plugin?.manifest.name ?? fr.videoServices});}}
         initialTab={route.tab}
         initialId={route.serviceId}
         available={services.map(service => service.manifest)}
@@ -741,6 +767,29 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
         toggleMotion={() => setReduced(v => !v)}
         toggleDebug={() => setDebug(v => !v)}
         extensions={extensions}
+        television={() => push({kind: 'tv-sources'})}
+      />
+    );
+  } else if (route.kind === 'tv-sources') {
+    content = <TVSourceManager addonId={coreTV.id} backRef={tvBackRef} close={back} />;
+  } else if (route.kind === 'tv') {
+    content = (
+      <TVScreen
+        headerInset={30 + theme.layout.headerHeight + theme.layout.headerContentGap}
+        position={tvPosition.current}
+        services={() => push({kind: 'tv-sources'})}
+        restoreFocus={restoreRouteFocus}
+        backHandlerRef={tvBackRef}
+        sourcePickerRef={tvSourcePickerRef}
+        navigator={navigator}
+        initialFocus={initial}
+        onRailFocus={() => {
+          if (activeRouteKey.current !== 'tv') return;
+          memory.current.tv = 'tv-view-rail';
+          pendingFocus.current = null;
+          setFocusLayer('content');
+        }}
+        enabled={!menuOpen}
       />
     );
   } else if (route.kind === 'guide') {
@@ -901,13 +950,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
       );
     } else if (page === 'live') {
       return (
-        <LiveScreen
-          channels={snapshot.channels}
-          guide={false}
-          active={route.kind === 'hub' && page === hub && !menuOpen}
-          extensions={extensions}
-          onGuide={() => push({ kind: 'guide' })}
-        />
+        <TVLandingScreen open={() => push({kind: 'tv'})} />
       );
     } else if (page === 'explore') {
       return (
@@ -971,7 +1014,10 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
             }
           >
             <View
-              style={styles.shell}
+              style={[
+                styles.shell,
+                route.kind === 'tv' && styles.tvShell,
+              ]}
               pointerEvents={menuOpen || detailPicker ? 'none' : 'auto'}
               importantForAccessibility={
                 menuOpen || detailPicker ? 'no-hide-descendants' : 'auto'
@@ -1050,6 +1096,10 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
                 </>
               ) : (
                 <ScreenHeader
+                  overVideo={route.kind === 'tv'}
+                  style={
+                    route.kind === 'tv' ? styles.tvHeaderOverlay : undefined
+                  }
                   hasCategoryRail={route.kind === 'catalog' || route.kind === 'service'}
                   title={
                     route.kind === 'browse'
@@ -1068,11 +1118,18 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
                       ? fr.settings
                       : route.kind === 'guide'
                       ? fr.guide
+                      : route.kind === 'tv' ? fr.television
+                      : route.kind === 'tv-sources' ? fr.tvLists
                       : fr.extensions
                   }
                   back={back}
                   menu={openMenu}
                   menuRef={menuButtonRef}
+                  sourcePicker={
+                    route.kind === 'tv'
+                      ? () => tvSourcePickerRef.current?.()
+                      : undefined
+                  }
                   search={
                     route.kind === 'genres' || route.kind === 'collection'
                       ? openSearch
@@ -1086,6 +1143,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
                   direction={direction}
                   animate={hasOpenedScreen}
                   duration={theme.motion.panel}
+                  fade={route.kind !== 'tv'}
                 >
                   {content}
                 </Panorama>
@@ -1097,6 +1155,7 @@ export default function SkyPlayApp({services = builtInServices}: {services?: Bui
             {menuOpen && (
               <GlobalNavigation
                 active={hub}
+                overVideo={route.kind === 'tv'}
                 close={closeMenu}
                 select={menuSelect}
                 search={() => menuPush('search')}
@@ -1132,6 +1191,20 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
   },
   shell: { flex: 1, paddingHorizontal: 48, paddingTop: 30, paddingBottom: 34 },
+  tvShell: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
+  tvHeaderOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 2,
+    elevation: 2,
+    height: 30 + theme.layout.headerHeight + theme.layout.headerContentGap,
+    marginBottom: 0,
+    paddingTop: 30,
+    paddingBottom: theme.layout.headerContentGap,
+    paddingHorizontal: 48,
+  },
   header: {
     height: theme.layout.headerHeight,
     flexDirection: 'row',

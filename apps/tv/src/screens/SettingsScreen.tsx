@@ -8,13 +8,13 @@ import {useMetadataSettings} from '../metadata/hooks';
 import {metadataSettings} from '../metadata/client';
 import {StyleSheet} from 'react-native';
 
-export type SettingsPageState = {section: 'general' | 'metadata' | 'storage' | 'about'; addonId?: string};
+export type SettingsPageState = {section: 'general' | 'metadata' | 'television' | 'storage' | 'about'; addonId?: string};
 const modes: MetadataPolicy[] = ['source', 'fill', 'prefer'];
 function Preference({id, label, value, press}: {id: string; label: string; value: string; press: () => void}) {
   return <MetroTile id={id} variant="text" label={`${label} : ${value}`} registerFocus onPress={press} style={styles.preference}><Copy style={styles.preferenceLabel}>{label}</Copy><Copy lines={1} style={styles.preferenceValue}>{value}</Copy></MetroTile>;
 }
-export function SettingsScreen({reduced, debug, toggleMotion, toggleDebug, extensions, position}: {
-  position?: SettingsPageState; reduced: boolean; debug: boolean; toggleMotion: () => void; toggleDebug: () => void; extensions: () => void;
+export function SettingsScreen({reduced, debug, toggleMotion, toggleDebug, extensions, position, television}: {
+  position?: SettingsPageState; reduced: boolean; debug: boolean; toggleMotion: () => void; toggleDebug: () => void; extensions: () => void; television?: () => void;
 }) {
   const [section, setSection] = useState<SettingsPageState['section']>(position?.section ?? 'general');
   const [viewport, setViewport] = useState(400);
@@ -27,7 +27,7 @@ export function SettingsScreen({reduced, debug, toggleMotion, toggleDebug, exten
     <Copy style={common.pageTitle}>{fr.settingsTitle}</Copy>
     <View style={styles.columns}>
       <View style={styles.sections}>
-        {(['general', 'metadata', 'storage', 'about'] as const).map(value => <MetroTile key={value} id={`settings-tab-${value}`} variant="text" label={fr.settingsSections[value]} registerFocus rememberFocus={false} onPress={() => {setSection(value); if (position) {position.section = value; delete position.addonId;} setNotice('');}} style={[styles.section, section === value && styles.sectionActive]}><Copy style={[styles.sectionLabel, section === value && styles.sectionLabelActive]}>{fr.settingsSections[value]}</Copy></MetroTile>)}
+        {(['general', 'metadata', 'television', 'storage', 'about'] as const).map(value => <MetroTile key={value} id={`settings-tab-${value}`} variant="text" label={fr.settingsSections[value]} registerFocus rememberFocus={false} onPress={() => {setSection(value); if (position) {position.section = value; delete position.addonId;} setNotice('');}} style={[styles.section, section === value && styles.sectionActive]}><Copy style={[styles.sectionLabel, section === value && styles.sectionLabelActive]}>{fr.settingsSections[value]}</Copy></MetroTile>)}
       </View>
       <View style={styles.content} onLayout={event => {const height = Math.round(event.nativeEvent.layout.height); if (height > 0) setViewport(height);}}>
         <ScrollView key={section} style={{height: viewport, flex: 0}} contentContainerStyle={styles.body} focusable={false}>
@@ -39,6 +39,7 @@ export function SettingsScreen({reduced, debug, toggleMotion, toggleDebug, exten
               <Button id="settings-extensions" title={fr.manageServices} onPress={extensions} />
               <Copy style={styles.hint}>{fr.sessionNotice}</Copy>
             </>}
+            {section === 'television' && <><Copy style={styles.hint}>{fr.tvSourceHelp}</Copy><Button id="settings-tv-sources" title={fr.tvLists} primary onPress={() => television?.()} /><Copy style={styles.hint}>{fr.tvSourcePrivate}</Copy></>}
             {section === 'metadata' && <>
               <Copy style={styles.hint}>{fr.catalogDefaultsHelp}</Copy>
               <Preference id="metadata-enabled" label={fr.metadataEnable} value={settings.enabled ? fr.on : fr.off} press={() => {run(() => metadataSettings.save({enabled: !settings.enabled}));}} />

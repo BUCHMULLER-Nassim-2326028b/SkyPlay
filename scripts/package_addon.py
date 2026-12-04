@@ -26,7 +26,7 @@ with zipfile.ZipFile(args.output, "w", zipfile.ZIP_DEFLATED) as archive:
     for file in files:
         archive.write(file, file.relative_to(args.source).as_posix())
 index = {"formatVersion": 1, "addons": [{
-    "id": manifest["id"], "name": manifest["name"], "version": manifest["version"],
+    "id": manifest["id"], "name": manifest["name"], "version": manifest["version"], "category": manifest.get("category", "video"),
     "url": args.url, "sha256": hashlib.sha256(args.output.read_bytes()).hexdigest()
 }]}
 args.output.with_suffix(".repository.json").write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")

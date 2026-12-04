@@ -6,16 +6,17 @@ import {PhysicalSearchInput} from '../navigation/PhysicalSearchInput';
 import {fr} from '../configuration/strings';
 
 /** TV-first secret entry. No IME, no secret in labels, logs or accessibility text. */
-export function CredentialEditor({save, close, title, help}: {title?: string; help?: string; save: (token: string) => Promise<void>; close: () => void}) {
+export function CredentialEditor({save, close, title, help, initialValue = '', raw = false, secret = true}: {title?: string; help?: string; initialValue?: string; raw?: boolean; secret?: boolean; save: (token: string) => Promise<void>; close: () => void}) {
   const [width, setWidth] = useState(846);
   const keyboardWidth = Math.min(594, Math.max(280, (width - 48) * 0.64));
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(initialValue);
   const [upper, setUpper] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(!secret);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const memory = useRef<Record<string, string>>({});
-  const keys = 'abcdefghijklmnopqrstuvwxyz0123456789._-';
+  const keys = 'abcdefghijklmnopqrstuvwxyz0123456789._-:/?&=+%@#! ';
+  const columns = raw ? 10 : 8;
   useEffect(() => {const listener = BackHandler.addEventListener('hardwareBackPress', () => {if (!busy) close(); return true;}); return () => listener.remove();}, [close, busy]);
   const insert = (text: string) => {if (!busy) setValue(old => (old + text).slice(0, 2048));};
   return (
@@ -28,7 +29,7 @@ export function CredentialEditor({save, close, title, help}: {title?: string; he
             <Copy lines={2}>{visible ? value || fr.credentialEmpty : fr.credentialValue(value.length)}</Copy>
           </View>
           <View style={styles.columns}><View style={[styles.keys, {width: keyboardWidth}]}>
-            {Array.from(keys).map((letter, index) => <MetroTile key={letter} id={`credential-key-${index}`} variant="control" registerFocus rememberFocus={false} label={upper ? letter.toUpperCase() : letter} style={[styles.key, {width: (keyboardWidth - 7 * 6) / 8}]} onPress={() => insert(upper ? letter.toUpperCase() : letter)}><Copy style={styles.letter}>{upper ? letter.toUpperCase() : letter}</Copy></MetroTile>)}
+            {Array.from(keys).map((letter, index) => <MetroTile key={letter} id={`credential-key-${index}`} variant="control" registerFocus rememberFocus={false} label={upper ? letter.toUpperCase() : letter} style={[styles.key, {height: raw ? 34 : 42, width: (keyboardWidth - (columns - 1) * 6) / columns}]} onPress={() => insert(upper ? letter.toUpperCase() : letter)}><Copy style={[styles.letter, raw && {fontSize: 20}]}>{upper ? letter.toUpperCase() : letter}</Copy></MetroTile>)}
           </View>
           <View style={styles.commands}><View style={styles.actions}>
             <Button id="credential-case" title={upper ? 'abc' : 'ABC'} onPress={() => setUpper(old => !old)} />
@@ -40,7 +41,7 @@ export function CredentialEditor({save, close, title, help}: {title?: string; he
           <View style={styles.actions}>
             <Button id="credential-save" primary title={busy ? fr.metadataSaving : fr.credentialSave} onPress={() => {
               if (busy) return; setBusy(true); setError(false);
-              save(value.trim().replace(/^Bearer\s+/i, '')).then(close).catch(() => {setError(true); setBusy(false);});
+              save(raw ? value : value.trim().replace(/^Bearer\s+/i, '')).then(close).catch(() => {setError(true); setBusy(false);});
             }} />
             <Button id="credential-cancel" title={fr.back} onPress={() => {if (!busy) close();}} />
           </View>

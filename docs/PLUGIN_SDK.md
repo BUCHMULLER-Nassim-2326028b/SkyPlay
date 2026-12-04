@@ -1,5 +1,11 @@
 # Première extension compilée — SDK 0.1
 
+## Fournisseurs TV installables
+
+Une extension API 1 de catégorie `live-tv` peut implémenter `LiveTVAddonEntrypoint` sans méthodes VOD : `tvCountries()`, `tvChannels({country, group?, cursor?})`, `tvGuide({ids})`. Le SDK public exporte les schémas pays, chaîne/variantes HLS, page, requêtes et guide. Quarante chaînes au maximum par page, huit IDs par requête EPG ; curseur opaque. `TVProgram.imageUrl?` permet une image réelle de programme. Les groupes sont propres au pays et à la source, sans taxonomie injectée dans la VOD.
+
+`skyplay.http.get(url, {cacheSeconds?})` accepte un cache natif optionnel de 0 à 86400 secondes pour les réponses publiques sans credentials/Referer. Aucun secret ne doit être placé dans cette voie. Les données restent bornées et les publications atomiques. Voir [ADR 0034](adr/0034-live-tv-providers-and-viewing-workspace.md).
+
 ## Catalogue local et messages SDK — 0.7.0
 
 Le ZIP Anime-Sama 0.7.0 déclare `catalogueSnapshot` : SkyPlay génère son catalogue dans un fichier SQLite privé, puis publie la génération terminée en une transaction. L’ancienne reste lisible pendant le travail et après une erreur. Recherche, filtres et pagination sont locaux ; seules les fiches, saisons, épisodes et sources continuent d’interroger le fournisseur. Les anciens ZIP restent compatibles.

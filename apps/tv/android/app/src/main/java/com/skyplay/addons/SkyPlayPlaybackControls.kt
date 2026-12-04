@@ -29,6 +29,8 @@ class SkyPlayPlaybackControls(context: Context, title: String, subtitle: String)
   private var dialogOpen = false
   private val positionText = text(16f)
   private val durationText = text(16f)
+  private val titleText = text(30f).apply {gravity = Gravity.END; typeface = light; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END}
+  private val subtitleText = text(15f).apply {gravity = Gravity.END; alpha = 0.75f}
   private val progress = SeekBar(context).apply { max = 10000; progressTintList = android.content.res.ColorStateList.valueOf(accent); thumbTintList = android.content.res.ColorStateList.valueOf(accent); isSoundEffectsEnabled = false }
   private val pause = button(R.string.player_pause) { playback?.let { if (it.playbackState == Player.STATE_ENDED) {it.seekTo(0); it.play()} else if (it.isPlaying) it.pause() else it.play() }; refresh(); showControls() }
   private val audio = button(R.string.player_audio) { tracks(C.TRACK_TYPE_AUDIO) }
@@ -44,8 +46,8 @@ class SkyPlayPlaybackControls(context: Context, title: String, subtitle: String)
     isSoundEffectsEnabled = false
     background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.TRANSPARENT, context.getColor(R.color.playback_scrim)))
     val heading = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; setPadding(dp(120), dp(28), dp(40), 0) }
-    heading.addView(text(30f).apply {text = title; gravity = Gravity.END; typeface = light; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END})
-    heading.addView(text(15f).apply {text = subtitle; gravity = Gravity.END; alpha = 0.75f})
+    titleText.text = title; subtitleText.text = subtitle
+    heading.addView(titleText); heading.addView(subtitleText)
     addView(heading, LayoutParams(-1, -2, Gravity.TOP))
     addView(button(R.string.player_back) {(context as android.app.Activity).finish()}, LayoutParams(dp(56), dp(56), Gravity.TOP or Gravity.START).apply {leftMargin = dp(40); topMargin = dp(28)})
     val panel = LinearLayout(context).apply {orientation = LinearLayout.VERTICAL; setPadding(dp(40), dp(20), dp(40), dp(28))}
@@ -79,6 +81,7 @@ class SkyPlayPlaybackControls(context: Context, title: String, subtitle: String)
     }
   }
   fun attach(player: Player?) {playback = player; if (player != null) {refresh(); showControls()} else handler.removeCallbacksAndMessages(null)}
+  fun titles(title: String, subtitle: String) {titleText.text = title; subtitleText.text = subtitle}
   private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
   private fun text(size: Float) = TextView(context).apply {setTextColor(Color.WHITE); textSize = size; typeface = regular; isSoundEffectsEnabled = false}
   private fun icon(label: Int) = when (label) {
@@ -106,7 +109,6 @@ class SkyPlayPlaybackControls(context: Context, title: String, subtitle: String)
   fun hideControls() {visibility = GONE; handler.removeCallbacks(tick); handler.removeCallbacks(hide)}
   private fun seek(delta: Long) {playback?.let {if (it.isCurrentMediaItemSeekable && it.duration > 0) it.seekTo((it.currentPosition + delta).coerceIn(0, it.duration))}; showControls()}
   fun handleKey(event: KeyEvent): Boolean {
-    if (event.keyCode == KeyEvent.KEYCODE_BACK) {if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {if (visibility == VISIBLE) hideControls() else (context as android.app.Activity).finish()}; return true}
     if (event.keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE)) {
       if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {if (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) playback?.play() else if (event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) playback?.pause() else pause.performClick(); showControls()}; return true
     }

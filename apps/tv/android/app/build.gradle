@@ -132,3 +132,13 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
     inputs.files(fileTree("../../../../packages") { include "**/src/**", "**/package.json" })
     inputs.files(fileTree("../../../../plugins") { include "**/src/**", "**/package.json" })
 }
+
+// The IPTV engine is application code executed on the existing native worker.
+def iptvRuntime = tasks.register("generateIptvRuntime", Exec) {
+    workingDir rootDir.toPath().resolve("../../..").normalize().toFile()
+    commandLine "node", "scripts/build-iptv-runtime.cjs"
+    inputs.files(fileTree("../../../../packages/iptv/src") { include "**/*.ts" })
+    inputs.file("../../../../scripts/build-iptv-runtime.cjs")
+    outputs.dir("src/main/assets/iptv")
+}
+tasks.named("preBuild").configure { dependsOn(iptvRuntime) }

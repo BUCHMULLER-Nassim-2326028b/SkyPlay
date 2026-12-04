@@ -4,6 +4,7 @@ export type FocusDirection = 'left' | 'right';
 export function hasNeighborAbove(
   rects: ReadonlyMap<string, FocusRect>,
   id: string,
+  isCandidate: (id: string) => boolean = () => true,
 ): boolean {
   const source = rects.get(id);
   if (!source) {
@@ -12,6 +13,7 @@ export function hasNeighborAbove(
   return [...rects].some(
     ([key, target]) =>
       key !== id &&
+      isCandidate(key) &&
       target.y + target.height / 2 < source.y + source.height / 2 - 2 &&
       Math.min(source.x + source.width, target.x + target.width) -
         Math.max(source.x, target.x) >

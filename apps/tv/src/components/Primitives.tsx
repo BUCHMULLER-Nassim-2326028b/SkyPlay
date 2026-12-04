@@ -176,6 +176,9 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     color: theme.colors.muted,
     fontWeight: '500',
+    textShadowColor: 'rgba(0, 0, 0, 0.9)',
+    textShadowOffset: {width: 1, height: 1},
+    textShadowRadius: 3,
   },
   button: {
     height: 48,

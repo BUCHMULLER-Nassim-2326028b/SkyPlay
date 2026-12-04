@@ -20,6 +20,7 @@ export type NavigationTarget =
   | 'detail'
   | 'extensions'
   | 'guide'
+  | 'tv'
   | 'catalog'
   | 'browse'
   | 'collection'

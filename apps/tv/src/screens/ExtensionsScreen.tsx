@@ -238,10 +238,10 @@ export function ExtensionsScreen({
                       }
                     />
                     {current.addon.enabled &&
-                      current.addon.category === 'video' && (
+                      (current.addon.category === 'video' || current.addon.category === 'live-tv') && (
                         <Button
                           id={`browse-addon-${current.addon.id}`}
-                          title={fr.serviceOpenCatalog}
+                          title={current.addon.category === 'live-tv' ? fr.tvOpen : fr.serviceOpenCatalog}
                           primary
                           onPress={() => openAddonCatalog(current.addon.id)}
                         />

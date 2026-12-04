@@ -3,6 +3,7 @@ import {SnapshotCapabilitySchema} from './snapshots';
 import type {SystemMessage} from './snapshots';
 import {HttpsUrlSchema} from './urls';
 import type {CatalogQuery, CatalogFilters} from './catalogQuery';
+import type {IPTVSource} from './liveTV';
 import type {
   RemoteCatalogPage,
   RemoteMedia,
@@ -13,9 +14,10 @@ import type {
 
 /** API available to installed code. Calls run synchronously on the add-on worker. */
 export interface AddonHost {
+  sources?: {list(): IPTVSource[]};
   status?: {publish(message: SystemMessage): void};
   settings?: {get(id: string): string | boolean | undefined};
-  http: {get(url: string, options?: {referer?: string}): string};
+  http: {get(url: string, options?: {referer?: string; cacheSeconds?: number}): string};
   url(
     value: string,
     base?: string,
@@ -58,6 +60,7 @@ const AddonManifestBaseSchema = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   license: z.string().min(1).max(100),
   category: z.enum(['video', 'live-tv', 'metadata', 'tools']).default('video'),
+  iptvSources: z.boolean().optional(),
   settings: AddonSettingsSchema.optional(),
   catalogueSnapshot: SnapshotCapabilitySchema.optional(),
   configurationRevision: z.string().max(64).optional(),

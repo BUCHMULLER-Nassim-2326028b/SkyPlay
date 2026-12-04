@@ -1,5 +1,29 @@
 # Validation réellement exécutée
 
+## Rail TV, sélecteur de source et focus — non vérifiés
+
+Le rail À la une / Chaînes / Guide, l’accès aux sources depuis l’en-tête et le contraste des cartes ont été modifiés. Aucun test, lint, typecheck ni build n’a été lancé pour cette tranche, conformément à la consigne de suspendre les validations. Le parcours de focus et le rendu des cartes restent à vérifier sur Android TV.
+
+## Aperçu TV audible et navigation latérale — en attente
+
+`npm run typecheck` a passé avant les derniers ajustements aux assertions. Le premier lint a signalé le prop `providers` inutilisé dans `TVScreen` ; le prop et ses call sites ont été retirés, sans relancer le lint. Le premier `npm test` a passé 30 suites sur 31 (152 tests sur 156) ; les quatre échecs concernaient les attentes TV, ensuite ajustées pour refléter le fournisseur IPTV intégré, la présence des tuiles dans React Test Renderer et la chaîne initiale du test d’aperçu. Ces ajustements n’ont pas été retestés.
+
+Un build Android lancé séparément a échoué à la compilation Kotlin sur le chaînage de `.apply` après le cast de `PlayerView`. Le cast a été parenthésé ; le build n’a pas été relancé. L’aperçu Media3 audible et le focus/Retour doivent encore être validés sur un appareil Android TV.
+
+Les derniers ajustements visuels limitent l’aperçu Media3 à l’accueil « À la une », ajoutent un voile sombre local sur le flux, réduisent les espacements et le bouton de reprise, et placent le début des rails vers le bas avec un fondu. Chaînes et Guide TV n’ont pas de lecture live en arrière-plan. Le défilement de l’accueil est piloté par le focus et recentre la rangée et l’élément sélectionné. Ces changements n’ont pas été exécutés ni vérifiés visuellement sur appareil.
+
+## Intégration IPTV et rails — consigne de suspendre les tests
+
+Les vérifications entamées avant la consigne utilisateur ont couvert la compilation Kotlin/ressources, le typage et les parcours ciblés existants (9 tests). Aucun test supplémentaire n’est lancé après « PAS LE TEMPS POUR LES TESTS ». Les derniers changements de comptes, paramètres, assets embarqués et volet doivent encore être validés ; aucun résultat de la livraison précédente ne garantit leur fonctionnement final. Aucun compte Xtream réel testé, ni nouvel APK installé.
+
+## Espace TV et fournisseur IPTV.org — 4 décembre 2026
+
+`npm run typecheck`, `npm run lint`, `npm test` et le bundle Android passent : **31 suites, 152 tests**. Tests ajoutés : playlist par pays et groupes, pagination 40 éléments, variantes/en-têtes, URLs incompatibles, noms avec virgules/attributs cités, IDs de feed XMLTV, fuseaux horaires, images et absence d’EPG. Les parcours vérifient pays → groupe → chaîne, pagination sans doublon, Retour interne, rejet d’une ancienne réponse et maintien de la grille pendant Navigation.
+
+Le ZIP `artifacts/skyplay-iptv-org-0.1.0.zip` est construit. Son code compilé s’exécute dans Rhino 1.8.1 avec le niveau ES6 et le ClassShutter utilisés par Android. Les fichiers publics téléchargés pour cette vérification donnent 250 pays, 198 chaînes HLS HTTPS pour la France, 24 groupes, un premier lot de 40 chaînes et 16 programmes pour les huit premiers IDs demandés. Il s’agit d’un échantillon de couverture, pas d’une validation de tous les flux. La source XMLTV observée fait environ 4,6 Mo ; elle reste sous le budget natif de 16 Mo.
+
+Vérifications natives : `:app:compileDebugKotlin` et `:app:processDebugResources`. Le code du fournisseur et son URL EPG sont absents du bundle applicatif, comme les anciennes fixtures VOD. Aucun APK produit/ installé pour cette livraison ; la lecture réelle, les raccourcis du volet gauche et la navigation physique doivent encore être vérifiés après reconstruction sur TV. Le ZIP nécessite les nouvelles opérations natives ; un ancien APK ne peut pas les exécuter.
+
 ## SkyPlay TV et suppression de la VOD fictive — 4 décembre 2026
 
 `npm run typecheck`, `npm run lint`, `npm test` et `npm run bundle:android` passent : 29 suites, 147 tests. Les nouveaux cas vérifient les seules capacités TV/EPG du service intégré, les six chaînes et leurs intervalles, le passage de minuit des horaires historiques, le découpage proportionnel, les détails au focus et les commandes temporelles. L’application sans service vidéo ne contient aucune œuvre fictive. Le parcours des outils natifs vérifie aussi le focus depuis cette entrée TV.

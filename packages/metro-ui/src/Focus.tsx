@@ -2,6 +2,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -39,11 +40,13 @@ export class StartupEntrance {
 }
 export type TileRect = FocusRect;
 type Target = React.ElementRef<typeof Pressable>;
+export type FocusRole = 'tile' | 'action' | 'filter' | 'tool';
 export interface FocusNavigator {
   readonly group: string;
   hasNeighbor(id: string, direction: FocusDirection): boolean;
   target(id: string): Target | undefined;
   request(id?: string): boolean;
+  registerBarBoundary(target: Target): () => void;
   resolve(
     id?: string,
     fallback?: string,
@@ -58,6 +61,7 @@ class NativeFocusRegistry implements FocusNavigator {
   private targets = new Map<string, Target>();
   private primary = new Set<string>();
   private rects = new Map<string, FocusRect>();
+  private roles = new Map<string, FocusRole>();
   private notification: ReturnType<typeof setTimeout> | undefined;
   private boundaryTargets: {left: Target | null; right: Target | null} = {
     left: null,
@@ -79,6 +83,7 @@ class NativeFocusRegistry implements FocusNavigator {
     this.targets.clear();
     this.primary.clear();
     this.rects.clear();
+    this.roles.clear();
     this.links.clear();
     this.entranceOrder.clear();
     this.boundaryTargets = {left: null, right: null};
@@ -89,25 +94,67 @@ class NativeFocusRegistry implements FocusNavigator {
     right: Target | null,
     bar: Target | null = this.barTarget,
   ) {
-    if (this.nativeGeometry) return;
     this.boundaryTargets = {left, right};
     this.barTarget = bar;
-    // One batched pass, and native writes only when a link actually changes.
+    if (this.tracksGeometry()) this.refresh();
+    this.applyBoundaries();
+  }
+  registerBarBoundary(target: Target) {
+    this.boundaries(
+      this.boundaryTargets.left,
+      this.boundaryTargets.right,
+      target,
+    );
+    return () => {
+      if (this.barTarget === target) {
+        this.boundaries(
+          this.boundaryTargets.left,
+          this.boundaryTargets.right,
+          null,
+        );
+      }
+    };
+  }
+  tracksGeometry() {
+    return (
+      !this.nativeGeometry ||
+      !!this.boundaryTargets.left ||
+      !!this.boundaryTargets.right ||
+      !!this.barTarget
+    );
+  }
+  private hasBoundaries() {
+    return (
+      !!this.boundaryTargets.left ||
+      !!this.boundaryTargets.right ||
+      !!this.barTarget
+    );
+  }
+  private applyBoundaries() {
+    if (!this.hasBoundaries()) return;
+    const completeContentGeometry = [...this.targets.keys()]
+      .filter(id => this.roles.get(id) !== 'tool')
+      .every(id => this.rects.has(id));
     for (const [id, target] of this.targets) {
       const link = {
         up:
-          this.rects.size === this.targets.size &&
-          !hasNeighborAbove(this.rects, id) &&
-          bar
-            ? findNodeHandle(bar) ?? -1
+          completeContentGeometry &&
+          this.roles.get(id) !== 'tool' &&
+          !hasNeighborAbove(
+            this.rects,
+            id,
+            candidate => this.roles.get(candidate) !== 'tool',
+          ) &&
+          this.barTarget
+            ? findNodeHandle(this.barTarget) ?? -1
             : -1,
         left:
-          !this.hasNeighbor(id, 'left') && left
-            ? findNodeHandle(left) ?? -1
+          !this.hasNeighbor(id, 'left') && this.boundaryTargets.left
+            ? findNodeHandle(this.boundaryTargets.left) ?? -1
             : -1,
         right:
-          !this.hasNeighbor(id, 'right') && right
-            ? findNodeHandle(right) ?? -1
+          !this.hasNeighbor(id, 'right') && this.boundaryTargets.right
+            ? findNodeHandle(this.boundaryTargets.right) ?? -1
             : -1,
       };
       const previous = this.links.get(id);
@@ -134,12 +181,7 @@ class NativeFocusRegistry implements FocusNavigator {
       this.notification = undefined;
       if (this.targets.size > 0) {
         this.changed();
-        if (this.boundaryTargets.left || this.boundaryTargets.right) {
-          this.boundaries(
-            this.boundaryTargets.left,
-            this.boundaryTargets.right,
-          );
-        }
+        if (this.hasBoundaries()) this.applyBoundaries();
       }
     }, 0);
   }
@@ -149,8 +191,14 @@ class NativeFocusRegistry implements FocusNavigator {
     private changed: () => void,
     private nativeGeometry = false,
   ) {}
-  register(id: string, target: Target, primary = true) {
+  register(
+    id: string,
+    target: Target,
+    primary = true,
+    role: FocusRole = 'tile',
+  ) {
     this.targets.set(id, target);
+    this.roles.set(id, role);
     if (primary) {
       this.primary.add(id);
     }
@@ -160,6 +208,7 @@ class NativeFocusRegistry implements FocusNavigator {
       this.targets.delete(id);
       this.primary.delete(id);
       this.rects.delete(id);
+      this.roles.delete(id);
       this.links.delete(id);
       queueMicrotask(() => {
         if (this.targets.size > 0) {
@@ -186,7 +235,7 @@ class NativeFocusRegistry implements FocusNavigator {
     this.notify();
   }
   private measureTarget(id: string, target: Target) {
-    if (this.nativeGeometry) return;
+    if (!this.tracksGeometry()) return;
     target.measureInWindow((x, y, width, height) => {
       if (this.targets.get(id) === target && width > 0 && height > 0) {
         this.update(id, {x, y, width, height});
@@ -247,6 +296,17 @@ type ScopeProps = {
 const FocusContext = createContext<
   (ScopeProps & {registry: NativeFocusRegistry}) | null
 >(null);
+export function useFocusBoundary(
+  targetRef: React.RefObject<Target | null>,
+  enabled = true,
+) {
+  const scope = useContext(FocusContext);
+  useLayoutEffect(() => {
+    const target = targetRef.current;
+    if (!target || !enabled || scope?.enabled === false) return;
+    return scope?.registry.registerBarBoundary(target);
+  }, [targetRef, enabled, scope?.enabled, scope?.registry]);
+}
 export function FocusScope({
   children,
   ...props
@@ -321,7 +381,7 @@ export type MetroTileProps = React.PropsWithChildren<{
   onFocused?: () => void;
   onBlurred?: () => void;
   variant?: 'tile' | 'control' | 'text';
-  focusRole?: 'tile' | 'action' | 'filter' | 'tool';
+  focusRole?: FocusRole;
   focusable?: boolean;
   intent?: 'content' | 'navigation' | 'command';
   rememberFocus?: boolean;
@@ -450,9 +510,17 @@ export function MetroTile({
   useEffect(() => {
     const node = nativeRef.current;
     if (node && registerFocus && scope?.enabled !== false) {
-      return registry?.register(id, node, rememberFocus);
+      return registry?.register(id, node, rememberFocus, focusRole);
     }
-  }, [id, nativeRef, registry, rememberFocus, registerFocus, scope?.enabled]);
+  }, [
+    id,
+    nativeRef,
+    registry,
+    rememberFocus,
+    registerFocus,
+    focusRole,
+    scope?.enabled,
+  ]);
   const activate = () => {
     if (scope?.enabled === false) {
       return;
@@ -517,7 +585,7 @@ export function MetroTile({
           }
           setPreferred(false);
           if (!scope?.nativeGeometry) measure();
-          if (registerFocus && !scope?.nativeGeometry) {
+          if (registerFocus && registry?.tracksGeometry()) {
             registry?.refresh();
           }
           if (!nativeFeedback) setFocused(true);

@@ -2,6 +2,7 @@ export const theme = {
   colors: {
     background: '#111111',
     surface: '#292929',
+    videoSurface: 'rgba(17, 17, 17, 0.82)',
     surfaceLight: '#3B3B3B',
     accent: '#0072C6',
     focus: '#FFFFFF',

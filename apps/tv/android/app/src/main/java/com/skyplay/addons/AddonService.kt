@@ -17,6 +17,7 @@ class AddonService : Service() {
   private val resolver = Executors.newSingleThreadExecutor()
   private val indexer = Executors.newSingleThreadExecutor()
   private val enrichment = Executors.newSingleThreadExecutor()
+  private val guideWorker = Executors.newSingleThreadExecutor()
   private class Request {
     val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
     val connection = java.util.concurrent.atomic.AtomicReference<java.net.HttpURLConnection?>(null)
@@ -45,17 +46,22 @@ class AddonService : Service() {
     val request = Request()
     requests[requestId] = request
     val resolution = method == "sources"
-    request.future = (if (resolution) resolver else if (method == "catalogBuild") indexer else if (method == "metadata" || method == "metadataGenres") enrichment else worker).submit {
-      val budget = if (resolution) 180000L else if (method == "episodes" || method == "catalogBuild") 60000L else 20000L
+    request.future = (if (resolution) resolver else if (method == "tvGuide") guideWorker else if (method == "catalogBuild") indexer else if (method == "metadata" || method == "metadataGenres") enrichment else worker).submit {
+      val budget = if (resolution) 180000L else if (method == "episodes" || method == "catalogBuild" || method == "tvGuide") 60000L else 20000L
       reply.send(2, Bundle())
       val deadline = System.nanoTime() + budget * 1_000_000L
       var stage = "VALIDATION"
       try {
-        require(method in listOf("catalog", "search", "details", "episodes", "sources", "filters", "metadata", "metadataGenres", "catalogBuild"))
+        require(method in listOf("catalog", "search", "details", "episodes", "sources", "filters", "metadata", "metadataGenres", "catalogBuild", "tvCountries", "tvChannels", "tvGuide"))
         require(args.length <= 64000)
         val store = AddonStore(this)
         require(store.enabled(id))
         val metadata = store.manifest(id)
+        if (method.startsWith("tv")) require(metadata.optString("category") == "live-tv")
+        val personalSources = id == IPTVCore.ID
+        val sourceStore = if (personalSources) TVSourceStore(this, id) else null
+        val privateOrigins = sourceStore?.origins() ?: emptySet()
+        val httpCache = AddonHttpCache(this, id, metadata.getString("version"), personalSources)
         if (method == "metadata" || method == "metadataGenres") require(metadata.optString("category") == "metadata")
         if (method == "catalogBuild") require(metadata.has("catalogueSnapshot"))
         val domains = metadata.getJSONArray("domains").let { array -> (0 until array.length()).map { array.getString(it) } }
@@ -87,9 +93,14 @@ class AddonService : Service() {
               require(System.nanoTime() < deadline && !request.cancelled.get())
               val url = org.mozilla.javascript.Context.toString(arguments.firstOrNull())
               val referer = arguments.getOrNull(1)?.takeUnless { it is Undefined }?.let { org.mozilla.javascript.Context.toString(it) }
+              val cacheSeconds = (arguments.getOrNull(2) as? Number)?.toLong()?.coerceIn(0, 86400) ?: 0L
+              val uri = java.net.URI(url)
+              require(uri.rawUserInfo == null && (privateOrigins.contains(TVSourceStore.origin(uri)) || uri.scheme == "https" && (uri.port == -1 || uri.port == 443) && domains.contains(uri.host)))
+              if (cacheSeconds > 0 && referer == null && !metadata.has("credentials")) httpCache.read(url, cacheSeconds)?.let { return String(it, Charsets.UTF_8) }
               stage = "HTTP"
-              return String(AddonStore.http(url, domains, referer = referer, cookies = cookies,
-                connectMs = if (resolution || method == "episodes") 15000 else 4000, readMs = if (resolution) 30000 else if (method == "episodes") 20000 else 8000,
+              var downloaded = true
+              val bytes = try { AddonStore.http(url, domains, limit = if (method == "tvGuide" || personalSources) 16_000_000 else 2_000_000, referer = referer, cookies = cookies, privateOrigins = privateOrigins,
+                connectMs = if (resolution || method == "episodes" || method == "tvGuide") 15000 else 4000, readMs = if (resolution || method == "tvGuide") 30000 else if (method == "episodes") 20000 else 8000,
                 cancelled = { request.cancelled.get() || System.nanoTime() > deadline || !store.enabled(id) },
                 connected = { connection ->
                   stage = "CREDENTIAL"
@@ -97,7 +108,15 @@ class AddonService : Service() {
                     if (connection.url.host == credential.getString("domain")) connection.setRequestProperty("Authorization", "Bearer ${MetadataCredentials.read(this@AddonService, id, credential.getString("domain"))}")
                   }
                   stage = "HTTP"
-                  request.connection.set(connection); if (request.cancelled.get()) connection.disconnect() }), Charsets.UTF_8)
+                  request.connection.set(connection); if (request.cancelled.get()) connection.disconnect() })
+              } catch (error: Exception) {
+                if (request.cancelled.get() || System.nanoTime() > deadline || !store.enabled(id) || cacheSeconds <= 0 || referer != null || metadata.has("credentials")) throw error
+                downloaded = false
+                httpCache.read(url, 7 * 86400) ?: throw error
+              }
+              require(!request.cancelled.get() && store.enabled(id))
+              if (downloaded && cacheSeconds > 0 && referer == null && !metadata.has("credentials")) httpCache.put(url, bytes)
+              return String(bytes, Charsets.UTF_8)
             }
           })
           ScriptableObject.putProperty(scope, "hostUrl", object : BaseFunction() {
@@ -112,9 +131,10 @@ class AddonService : Service() {
               return result
             }
           })
-          context.evaluateString(scope, "var skyplay={status:{publish:function(message){hostStatus(JSON.stringify(message));}},http:{get:function(url,options){return String(hostGet(url,options&&options.referer));}},url:function(value,base){return hostUrl(value,base);}};", "sdk", 1, null)
+          context.evaluateString(scope, "var skyplay={status:{publish:function(message){hostStatus(JSON.stringify(message));}},http:{get:function(url,options){return String(hostGet(url,options&&options.referer,options&&options.cacheSeconds));}},url:function(value,base){return hostUrl(value,base);}};", "sdk", 1, null)
           context.evaluateString(scope, "skyplay.settings={get:function(key){return JSON.parse(" + org.json.JSONObject.quote(store.settings(id).toString()) + ")[key];}};", "settings", 1, null)
-          context.evaluateString(scope, File(store.directory(id), "index.js").readText(), "addon", 1, null)
+          sourceStore?.let {context.evaluateString(scope, "skyplay.sources={list:function(){return JSON.parse(" + JSONObject.quote(it.list().toString()) + ");}};", "sources", 1, null)}
+          context.evaluateString(scope, if (id == IPTVCore.ID) IPTVCore.code(this@AddonService) else File(store.directory(id), "index.js").readText(), "provider", 1, null)
           require(store.enabled(id))
           val addon = ScriptableObject.getProperty(scope, "addon") as? Scriptable ?: error("Missing addon")
           val function = ScriptableObject.getProperty(addon, method) as? Function ?: error("Unsupported operation")
@@ -139,5 +159,5 @@ class AddonService : Service() {
     }
     return START_NOT_STICKY
   }
-  override fun onDestroy() { requests.values.forEach { it.cancel() }; requests.clear(); worker.shutdownNow(); resolver.shutdownNow(); enrichment.shutdownNow(); indexer.shutdownNow(); super.onDestroy() }
+  override fun onDestroy() { requests.values.forEach { it.cancel() }; requests.clear(); worker.shutdownNow(); resolver.shutdownNow(); enrichment.shutdownNow(); guideWorker.shutdownNow(); indexer.shutdownNow(); super.onDestroy() }
 }

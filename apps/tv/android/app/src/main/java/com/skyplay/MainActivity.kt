@@ -13,6 +13,7 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnable
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.skyplay.focus.SkyPlayFocusView
 import com.skyplay.navigation.SkyPlayCategoryBarView
+import com.skyplay.navigation.SkyPlayToolsView
 import com.skyplay.navigation.SkyPlaySearchInputView
 import com.skyplay.audio.InterfaceAudio
 import com.skyplay.audio.DefaultSoundGuard
@@ -84,6 +85,51 @@ class MainActivity : ReactActivity() {
     return null
   }
 
+  private fun isInsideCategoryBar(view: View): Boolean {
+    var candidate: View? = view
+    while (candidate != null) {
+      if (candidate.getTag(com.facebook.react.R.id.view_tag_native_id) == "skyplay-category-bar") {
+        return true
+      }
+      candidate = candidate.parent as? View
+    }
+    return false
+  }
+
+  private fun isInsideTools(view: View): Boolean {
+    var candidate: View? = view
+    while (candidate != null) {
+      if (candidate is SkyPlayToolsView) return true
+      candidate = candidate.parent as? View
+    }
+    return false
+  }
+
+  private fun scheduleFocusFallback(origin: View, direction: Int) {
+    val startedAt = navigationStartedAt
+    window.decorView.post {
+      if (navigationOrigin.get() !== origin ||
+        navigationDirection != direction ||
+        navigationStartedAt != startedAt ||
+        currentFocus !== origin ||
+        !origin.isAttachedToWindow
+      ) {
+        return@post
+      }
+      if (isInsideCategoryBar(origin) || isInsideTools(origin)) return@post
+
+      origin.focusSearch(direction)
+        ?.takeIf {
+          it !== origin &&
+            it.isAttachedToWindow &&
+            it.isShown &&
+            it.isEnabled &&
+            it.isFocusable
+        }
+        ?.requestFocus(direction)
+    }
+  }
+
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (event.action == KeyEvent.ACTION_DOWN) navigationDirection = 0
     DefaultSoundGuard.silencePath(currentFocus ?: window.decorView)
@@ -111,13 +157,9 @@ class MainActivity : ReactActivity() {
       navigationStartedAt = SystemClock.uptimeMillis()
     }
     val handled = super.dispatchKeyEvent(event)
-    if (!handled && directional) {
-      // ViewRoot's unhandled-arrow fallback plays a system effect independently
-      // of the button flags. Keep the same native focusSearch, but own dispatch.
-      currentFocus?.let { focused ->
-        focused.focusSearch(direction)?.takeIf { it !== focused && it.isShown && it.isFocusable }
-          ?.requestFocus(direction)
-      }
+    if (directional && previousFocus != null) {
+      // React Native may consume a D-pad key without transferring focus.
+      scheduleFocusFallback(previousFocus, direction)
     }
     // Category changes retain focus on their native bar and play their own cue.
     if (previousFocus is SkyPlayCategoryBarView && previousFocus === currentFocus &&

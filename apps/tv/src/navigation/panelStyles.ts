@@ -8,7 +8,13 @@ export const navigationPanelStyles = StyleSheet.create({
     backgroundColor: theme.colors.overlay,
     opacity: 0.78,
   },
+  videoBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: theme.colors.overlay,
+    opacity: 0.18,
+  },
   panel: { width: 420, height: 720, backgroundColor: theme.colors.background },
+  videoPanel: { backgroundColor: theme.colors.videoSurface },
   inner: { flex: 1, paddingHorizontal: 36, paddingTop: 40, paddingBottom: 32 },
   heading: {
     flexDirection: 'row',

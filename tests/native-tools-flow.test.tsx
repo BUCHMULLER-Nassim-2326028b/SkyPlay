@@ -2,7 +2,10 @@ import React from 'react';
 import Renderer, {act} from 'react-test-renderer';
 import type {ReactTestRenderer} from 'react-test-renderer';
 import {FocusScope, HubPanorama} from '@skyplay/metro-ui';
-import SkyPlayApp from '../apps/tv/App';
+import Application from '../apps/tv/App';
+import {FixturePlugin} from './fixtures/FixturePlugin';
+const testServices = [{manifest: new FixturePlugin().manifest, create: () => new FixturePlugin()}];
+const SkyPlayApp = () => <Application services={testServices} />;
 
 jest.mock('../apps/tv/src/navigation/NativeTools', () => ({
   nativeToolNavigation: true,
@@ -27,7 +30,7 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
         await new Promise((resolve) => setTimeout(resolve, 60));
       });
     }
-    await act(async () => button('home-program').props.onFocus());
+    await act(async () => button('hero').props.onFocus());
     const world = tree!.root.findByType(HubPanorama);
     const pageScope = world
       .findAllByType(FocusScope)
@@ -44,7 +47,7 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
     expect(rootScope().props.acceptFocus('header-menu')).toBe(true);
     await act(async () => button('header-menu').props.onFocus());
     expect(restore).not.toHaveBeenCalled();
-    expect(pageScope.props.memory.current.home).toBe('home-program');
+    expect(pageScope.props.memory.current.home).toBe('hero');
     await act(async () => button('header-menu').props.onFocus());
     await act(async () => button('header-menu').props.onPress());
     const tools = () =>
@@ -56,7 +59,7 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
     await act(async () => button('navigation-close').props.onPress());
     expect(tools().props.navigationEnabled).toBe(true);
     expect(rootScope().props.acceptFocus('header-menu')).toBe(true);
-    expect(pageScope.props.memory.current.home).toBe('home-program');
+    expect(pageScope.props.memory.current.home).toBe('hero');
     await act(async () => button('header-menu').props.onPress());
     await act(async () => button('global-nav-settings').props.onPress());
     expect(button('settings-motion')).toBeDefined();

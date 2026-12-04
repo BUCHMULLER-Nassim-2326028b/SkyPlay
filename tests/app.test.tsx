@@ -11,7 +11,7 @@ import {fr} from '../apps/tv/src/configuration/strings';
 import * as Native from 'react-native';
 
 const pressable = (tree: ReactTestRenderer, id: string): ReactTestInstance => {
-  const world = tree.root.findAllByType(HubPanorama)[0];
+  const world = tree.root.findAllByType(HubPanorama).find(node => node.props.pages?.includes('home'));
   const region =
     world && !/^(nav-|header-|global-nav-|navigation-)/.test(id)
       ? tree.root.findAll(
@@ -643,14 +643,14 @@ describe('TV application flows under native Jest mocks', () => {
       bar().props.onFocus();
       scope().props.onGeometry();
     });
-    expect(request).toHaveBeenCalledWith('org.skyplay.mock.default/explore');
+    expect(request).toHaveBeenCalledWith('tv-entry');
     expect(scope().props.acceptFocus('header-menu')).toBe(false);
     expect(scope().props.memory.current.live).toBeUndefined();
     await act(async () =>
-      pressable(tree, 'org.skyplay.mock.default/explore').props.onFocus(),
+      pressable(tree, 'tv-entry').props.onFocus(),
     );
     expect(scope().props.memory.current.live).toBe(
-      'org.skyplay.mock.default/explore',
+      'tv-entry',
     );
     await act(async () => bar().props.onFocus());
     const rootScope = tree.root.findAll(
@@ -673,11 +673,11 @@ describe('TV application flows under native Jest mocks', () => {
       expect(target.props.focusable).toBe(true);
       await act(async () => target.props.onFocus());
     };
-    await focusIn('live', 'org.skyplay.mock.default/explore');
+    await focusIn('live', 'tv-entry');
     expect(tree.root.findByType(HubPanorama).props.active).toBe('live');
     await focusIn('explore', 'org.skyplay.mock.default/voyage-lunaire');
     expect(tree.root.findByType(HubPanorama).props.active).toBe('explore');
-    await focusIn('live', 'org.skyplay.mock.default/cosmos');
+    await focusIn('live', 'tv-entry');
     expect(tree.root.findByType(HubPanorama).props.active).toBe('live');
   });
   test('category changes retarget immediately and only the four useful groups are exposed', async () => {
@@ -690,8 +690,9 @@ describe('TV application flows under native Jest mocks', () => {
     for (const obsolete of ['nav-movies', 'nav-series', 'nav-catalog'])
       expect(pressable(tree, obsolete)).toBeUndefined();
     await act(async () => pressable(tree, 'nav-live').props.onPress());
-    await act(async () => pressable(tree, 'live-guide').props.onPress());
-    expect(pressable(tree, 'org.skyplay.mock.default/explore')).toBeDefined();
+    await act(async () => pressable(tree, 'tv-entry').props.onPress());
+    expect(tree.root.findByProps({testID: 'tv-view-rail'})).toBeDefined();
+    expect(pressable(tree, 'tv-source-picker')).toBeDefined();
     await act(async () => pressable(tree, 'header-back').props.onPress());
     expect(tree.root.findByType(HubPanorama).props.active).toBe('live');
   });

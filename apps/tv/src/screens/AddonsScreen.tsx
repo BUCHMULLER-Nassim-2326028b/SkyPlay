@@ -185,11 +185,11 @@ export function AddonsScreen({
                       })
                     }
                   />
-                  {current.enabled && current.category === 'video' && (
+                    {current.enabled && (current.category === 'video' || current.category === 'live-tv') && (
                     <Button
                       id="addon-browse"
                       primary
-                      title={fr.serviceOpenCatalog}
+                        title={current.category === 'live-tv' ? fr.tvOpen : fr.serviceOpenCatalog}
                       onPress={() => {
                         if (!working.current) onOpenCatalog(current.id);
                       }}

@@ -10,7 +10,7 @@ export function ArtworkScope({value, children}: React.PropsWithChildren<{value: 
   return <ArtworkVisibility.Provider value={scope}>{children}</ArtworkVisibility.Provider>;
 }
 const failedImages = new Map<string, number>();
-function RemoteArtwork({uri: preferred, fallbackUris = [], muted}: {uri: string; fallbackUris?: string[]; muted?: boolean}) {
+function RemoteArtwork({uri: preferred, fallbackUris = [], muted, fit = 'cover'}: {uri: string; fallbackUris?: string[]; muted?: boolean; fit?: 'cover' | 'contain'}) {
   const [failed, retry] = useState(() => new Set<string>());
   const candidates = [...new Set([preferred, ...fallbackUris])];
   const uri = candidates.find(value => !failed.has(value) && (failedImages.get(value) ?? 0) < Date.now());
@@ -40,7 +40,7 @@ function RemoteArtwork({uri: preferred, fallbackUris = [], muted}: {uri: string;
   }, [uri, visible]);
   if (!visible || !uri || ready !== uri) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
   const complete = release.current;
-  return <Image source={{uri}} resizeMode="cover" resizeMethod="resize" fadeDuration={0}
+  return <Image source={{uri}} resizeMode={fit} resizeMethod="resize" fadeDuration={0}
     onError={() => {complete?.(); failedImages.set(uri, Date.now() + 600000); if (failedImages.size > 512) failedImages.delete(failedImages.keys().next().value!); retry(old => new Set(old).add(uri));}}
     onLoadEnd={() => complete?.()} style={{width: '100%', height: '100%', opacity: muted ? 0.5 : 1}} />;
 }
@@ -60,9 +60,9 @@ const palettes = {
   ocean: { sky: '#194C64', light: '#D5E4E5', land: '#3E8296', glow: '#6DA9B3' },
   moon: { sky: '#303858', light: '#EFDBBE', land: '#535D80', glow: '#727A9B' },
 };
-export const Artwork = React.memo(function ArtworkView(props: {kind: Media['artwork']; muted?: boolean}) {
+export const Artwork = React.memo(function ArtworkView(props: {kind: Media['artwork']; muted?: boolean; fit?: 'cover' | 'contain'}) {
   if (!props.kind) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
-  if (typeof props.kind === 'object') return <RemoteArtwork uri={props.kind.uri} fallbackUris={props.kind.fallbackUris} muted={props.muted} />;
+  if (typeof props.kind === 'object') return <RemoteArtwork uri={props.kind.uri} fallbackUris={props.kind.fallbackUris} muted={props.muted} fit={props.fit} />;
   return <GeometricArtwork kind={props.kind} muted={props.muted} />;
 });
 const GeometricArtwork = React.memo(function ArtworkDrawing({

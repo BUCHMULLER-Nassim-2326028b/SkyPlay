@@ -13,8 +13,10 @@ import {
   EpisodeSelectionSchema,
   SnapshotStatusSchema, SystemMessageEventSchema,
   MetadataRecordSchema, MetadataIdentitySchema,
+  TVCountrySchema, TVChannelQuerySchema, TVChannelPageSchema, TVGuideQuerySchema, TVGuideSchema, TVChannelSchema,
+  IPTVSourceSchema,
 } from '@skyplay/plugin-sdk';
-import type {CatalogQuery, EpisodeSelection, MetadataIdentity} from '@skyplay/plugin-sdk';
+import type {CatalogQuery, EpisodeSelection, MetadataIdentity, TVChannel} from '@skyplay/plugin-sdk';
 
 export { AddonManifestSchema, RepositorySchema } from '@skyplay/plugin-sdk';
 export type { InstalledAddon } from '@skyplay/plugin-sdk';
@@ -41,6 +43,11 @@ type Bridge = {
   invokeRequest?(id: string, method: string, args: string, requestId: string): Promise<string>;
   cancelRequest?(requestId: string): void;
   play(source: string): Promise<void>;
+  playTV?(session: string): Promise<void>;
+  lastTV?(): Promise<string>;
+  tvSources?(id: string): Promise<string>;
+  saveTVSource?(id: string, value: string): Promise<void>;
+  removeTVSource?(id: string, sourceId: string): Promise<void>;
   cancel?(): void;
 };
 function native(): Bridge {
@@ -119,6 +126,26 @@ function ensureLocalSnapshot(id: string) {
   return entry.value;
 }
 export const addons = {
+  async tvSources(id: string) {const bridge = native(); if (!bridge.tvSources) throw new Error('TV_NATIVE_REQUIRED'); return z.array(IPTVSourceSchema).max(20).parse(JSON.parse(await bridge.tvSources(id)));},
+  async saveTVSource(id: string, value: unknown) {const bridge = native(); if (!bridge.saveTVSource) throw new Error('TV_NATIVE_REQUIRED'); await bridge.saveTVSource(id, JSON.stringify(IPTVSourceSchema.parse(value))); changed();},
+  async removeTVSource(id: string, sourceId: string) {const bridge = native(); if (!bridge.removeTVSource) throw new Error('TV_NATIVE_REQUIRED'); await bridge.removeTVSource(id, sourceId); changed();},
+  async tvCountries(id: string, signal?: AbortSignal, sourceId?: string) {
+    return z.array(TVCountrySchema).max(300).parse(JSON.parse(await invoke(id, 'tvCountries', JSON.stringify(sourceId ? {sourceId} : {}), signal)));
+  },
+  async tvChannels(id: string, query: unknown, signal?: AbortSignal) {
+    return TVChannelPageSchema.parse(JSON.parse(await invoke(id, 'tvChannels', JSON.stringify(TVChannelQuerySchema.parse(query)), signal)));
+  },
+  async tvGuide(id: string, ids: string[], signal?: AbortSignal, sourceId?: string) {
+    return TVGuideSchema.parse(JSON.parse(await invoke(id, 'tvGuide', JSON.stringify(TVGuideQuerySchema.parse({ids, ...(sourceId ? {sourceId} : {})})), signal)));
+  },
+  async lastTV() {
+    const raw = await native().lastTV?.();
+    return raw ? z.object({providerId: z.string().max(150), channel: TVChannelSchema}).strict().parse(JSON.parse(raw)) : undefined;
+  },
+  async playTV(providerId: string, channel: TVChannel, channels: TVChannel[]) {
+    const bridge = native(); if (!bridge.playTV) throw new Error('TV_NATIVE_REQUIRED');
+    return bridge.playTV(JSON.stringify({providerId, channel: TVChannelSchema.parse(channel), channels: z.array(TVChannelSchema).max(40).parse(channels.slice(0, 40))}));
+  },
   subscribe(listener: (reason?: 'catalogue') => void) {listeners.add(listener); return () => {listeners.delete(listener);};},
   cancel() {
     const module = NativeModules.SkyPlayAddons as Bridge | undefined;

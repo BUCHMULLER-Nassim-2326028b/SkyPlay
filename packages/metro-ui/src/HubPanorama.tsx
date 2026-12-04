@@ -87,7 +87,7 @@ export function HubPanorama<T extends string>({
         <Fade
           key={side}
           color={theme.colors.background}
-          alphaStops={[0.6, 0.18, 0]}
+          alphaStops={[0.16, 0.04, 0]}
           reverse={side === 'right'}
           style={[styles.fade, {[side]: 0}]}
         />
@@ -103,6 +103,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    width: 32,
+    width: 24,
   },
 });

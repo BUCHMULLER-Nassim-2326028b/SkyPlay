@@ -9,8 +9,14 @@ export {TileLayer} from './TileLayer';
 export {playInterfaceSound, playCategorySound} from './InterfaceAudio';
 export type {InterfaceSound} from './InterfaceAudio';
 export type {MetroIconName} from './MetroIcon';
-export {MetroTile, FocusScope, StartupEntrance} from './Focus';
+export {
+  MetroTile,
+  FocusScope,
+  StartupEntrance,
+  useFocusBoundary,
+} from './Focus';
 export type {
+  FocusRole,
   FocusMemory,
   FocusNavigator,
   MetroTileProps,

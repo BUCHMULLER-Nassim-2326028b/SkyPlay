@@ -19,9 +19,9 @@ class AddonStore(private val context: Context) {
     require(id.matches(Regex("[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*){2,}")))
     return File(root, id).also { require(it.canonicalFile.parentFile == root.canonicalFile) }
   }
-  fun manifest(id: String): JSONObject = validate(JSONObject(File(directory(id), "manifest.json").readText()))
+  fun manifest(id: String): JSONObject = if (id == IPTVCore.ID) IPTVCore.manifest(context) else validate(JSONObject(File(directory(id), "manifest.json").readText()))
   private fun marker(id: String): File { directory(id); return File(state, id) }
-  fun enabled(id: String) = marker(id).isFile
+  fun enabled(id: String) = id == IPTVCore.ID || marker(id).isFile
   fun settings(id: String): JSONObject {
     val result = JSONObject()
     val sections = manifest(id).optJSONArray("settings") ?: org.json.JSONArray()
@@ -179,11 +179,12 @@ class AddonStore(private val context: Context) {
   }
   companion object {
     val lifecycleLock = Any()
-    fun http(url: String, domains: List<String>, limit: Int = 2_000_000, referer: String? = null, cookies: java.net.CookieManager? = null, connectMs: Int = 4000, readMs: Int = 4000, cancelled: () -> Boolean = { false }, connected: (HttpURLConnection) -> Unit = {}): ByteArray {
+    fun http(url: String, domains: List<String>, limit: Int = 2_000_000, referer: String? = null, cookies: java.net.CookieManager? = null, connectMs: Int = 4000, readMs: Int = 4000, cancelled: () -> Boolean = { false }, connected: (HttpURLConnection) -> Unit = {}, privateOrigins: Set<String> = emptySet()): ByteArray {
       val uri = URI(url)
-      require(uri.scheme == "https" && uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) && domains.contains(uri.host))
+      val personal = privateOrigins.contains(TVSourceStore.origin(uri))
+      require(uri.host != null && uri.rawUserInfo == null && (personal && uri.scheme in listOf("http", "https") || uri.scheme == "https" && (uri.port == -1 || uri.port == 443) && domains.contains(uri.host)))
       val addresses = java.net.InetAddress.getAllByName(uri.host)
-      require(addresses.none { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress })
+      if (!personal) require(addresses.none { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress })
       val connection = uri.toURL().openConnection() as HttpURLConnection
       connection.instanceFollowRedirects = false
       connection.connectTimeout = connectMs; connection.readTimeout = readMs
@@ -192,7 +193,7 @@ class AddonStore(private val context: Context) {
       cookies?.get(uri, emptyMap())?.forEach { (key, values) -> connection.setRequestProperty(key, values.joinToString("; ")) }
       if (referer != null) {
         val ref = URI(referer)
-        require(ref.scheme == "https" && ref.rawUserInfo == null && domains.contains(ref.host))
+        require(ref.rawUserInfo == null && (privateOrigins.contains(TVSourceStore.origin(ref)) || ref.scheme == "https" && domains.contains(ref.host)))
         connection.setRequestProperty("Referer", referer)
       }
       try {

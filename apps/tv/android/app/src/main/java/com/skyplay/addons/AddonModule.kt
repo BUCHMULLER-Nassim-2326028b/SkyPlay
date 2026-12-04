@@ -81,7 +81,7 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
         override fun onReceiveResult(code: Int, data: Bundle?) {
           if (completed) return
           if (code == 3) {try {SystemStatus.publish(id, org.json.JSONObject(data?.getString("message") ?: "{}"))} catch (_: Exception) {}; return}
-          if (code == 2) { main.removeCallbacks(timeout); main.postDelayed(timeout, if (method == "sources") 190000L else if (method == "episodes") 70000L else 30000L); return }
+          if (code == 2) { main.removeCallbacks(timeout); main.postDelayed(timeout, if (method == "sources") 190000L else if (method == "episodes" || method == "tvGuide") 70000L else 30000L); return }
           completed = true; main.removeCallbacks(timeout); cancellations.remove(requestId)
           if (code == 0 && AddonStore(context).enabled(id)) promise.resolve(data?.getString("result"))
           else {val code = data?.getString("error") ?: "ADDON_ERROR"; promise.reject(code, code)}
@@ -102,6 +102,18 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
       val activity = context.currentActivity ?: error("No activity")
       main.post { activity.startActivity(Intent(activity, PlaybackActivity::class.java).putExtra("source", source)); promise.resolve(null) }
     } catch (_: Exception) { promise.reject("PLAYBACK_ERROR", "Playback unavailable") }
+  }
+  @ReactMethod fun lastTV(promise: Promise) = execute(promise) { TVPlaybackSession.last(context) }
+  @ReactMethod fun tvSources(id: String, promise: Promise) = execute(promise) {TVSourceStore(context, id).list().toString()}
+  @ReactMethod fun saveTVSource(id: String, value: String, promise: Promise) = execute(promise) {TVSourceStore(context, id).save(value); null}
+  @ReactMethod fun removeTVSource(id: String, sourceId: String, promise: Promise) = execute(promise) {TVSourceStore(context, id).remove(sourceId); null}
+  @ReactMethod fun playTV(raw: String, promise: Promise) {
+    try {
+      val data = org.json.JSONObject(raw); TVPlaybackSession.validate(context, data)
+      val source = TVPlaybackSession.source(data.getJSONObject("channel"))
+      val activity = context.currentActivity ?: error("No activity")
+      main.post {activity.startActivity(Intent(activity, PlaybackActivity::class.java).putExtra("source", source.toString()).putExtra("tvSession", raw)); promise.resolve(null)}
+    } catch (_: Exception) {promise.reject("PLAYBACK_ERROR", "TV playback unavailable")}
   }
   override fun invalidate() {
     context.removeActivityEventListener(listener)

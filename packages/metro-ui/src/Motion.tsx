@@ -55,12 +55,14 @@ export function Panorama({
   axis = 'x',
   distance = 52,
   duration = theme.motion.panorama,
+  fade = true,
   animate = true,
 }: React.PropsWithChildren<{
   direction: number;
   axis?: 'x' | 'y';
   distance?: number;
   duration?: number;
+  fade?: boolean;
   animate?: boolean;
 }>) {
   const motion = useMotion();
@@ -91,10 +93,12 @@ export function Panorama({
         style={[
           styles.fill,
           {
-            opacity: value.interpolate({
-              inputRange: [0, 0.45, 1],
-              outputRange: [0, 0.88, 1],
-            }),
+            opacity: fade
+              ? value.interpolate({
+                  inputRange: [0, 0.45, 1],
+                  outputRange: [0, 0.88, 1],
+                })
+              : 1,
             transform: [
               axis === 'y' ? {translateY: offset} : {translateX: offset},
             ],

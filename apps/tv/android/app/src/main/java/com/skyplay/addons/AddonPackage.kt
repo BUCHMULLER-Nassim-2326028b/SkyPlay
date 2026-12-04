@@ -12,5 +12,5 @@ class AddonPackage : ReactPackage {
 
   override fun createViewManagers(
     reactContext: ReactApplicationContext,
-  ): List<ViewManager<*, *>> = listOf(SystemStatusManager())
+  ): List<ViewManager<*, *>> = listOf(SystemStatusManager(), TVLivePreviewManager())
 }

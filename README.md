@@ -4,7 +4,7 @@ Le plugin installable Anime-Sama 0.7.0 génère un catalogue local avec actualis
 
 **One place. All your entertainment.** Une application Android TV / Google TV indépendante, locale et extensible, inspirée du langage visuel Metro.
 
-Le dashboard React Native est alimenté par les services activés. Les extensions vidéo installées fournissent la VOD ; SkyPlay TV est le seul service intégré et fournit uniquement des chaînes et programmes de démonstration, sans flux réel. Aucune VOD fictive n’est embarquée dans l’application.
+Le dashboard React Native est alimenté par les services activés. Les extensions vidéo installées fournissent la VOD ; l’IPTV est intégrée dans Paramètres → Télévision, avec plusieurs listes M3U/M3U8 et comptes Xtream. Aucun film, chaîne ou programme fictif n’est embarqué dans le registre de production.
 
 ## Fonctionnalités présentes
 
@@ -20,7 +20,7 @@ Le dashboard React Native est alimenté par les services activés. Les extension
 - Recherche locale par titre ou genre avec clavier TV intégré à gauche, filtres Tout / Films / Séries au-dessus des suggestions, et requête non sélectionnable au-dessus des affiches à droite. Le catalogue est toujours affiché de A à Z, réduit par le type et le texte saisi. La capture physique sans champ utilise un nouveau composant Kotlin, à compiler dans le prochain APK. Les animes sont classés dans Films ou Séries. Voir [ADR 0015](docs/adr/0015-integrated-tv-search.md).
 - Fiches à plein écran avec voile sombre, actions à gauche, saisons, versions, épisodes et sélection des sources fournies par les extensions. Lecture via Media3/ExoPlayer. Voir [ADR 0019](docs/adr/0019-netflix-details-slide-transitions.md).
 - Fiches autonomes sans barre du dashboard ; panneau Navigation global via bouton ou touche Menu, avec restauration exacte du focus. Le voile de sélection automatique Android est désactivé ; le cadre Metro reste visible.
-- Guide TV inspiré de OneGuide : chaînes à gauche, grille proportionnelle aux horaires, détails au focus, déplacement dans le temps et retour à Maintenant. SkyPlay TV contient six chaînes de démonstration, sans lecture réelle. Voir [ADR 0033](docs/adr/0033-tv-only-builtin-and-programme-guide.md).
+- Espace TV : aperçu audible plein écran de la dernière chaîne uniquement sur l’accueil « À la une », avec un voile sombre local sur la vidéo. Chaînes et guide restent sur le fond de l’application, sans lecture live en arrière-plan. Un rail unique À la une / Chaînes / Guide conserve le focus et rejoint chaque vue par le bas ; le sélecteur des sources ouvre la barre latérale depuis l’en-tête, près de Navigation. L’accueil reste resserré, avec reprise compacte et rails accessibles par défilement. Dans le lecteur, Retour suit sous-menu → chaînes → accueil TV. IPTV intégrée, comptes multiples, HLS/MPEG-TS HTTP/HTTPS et guides disponibles. Voir [ADR 0036](docs/adr/0036-tv-vertical-featured-home.md), [ADR 0037](docs/adr/0037-tv-live-preview-and-source-navigation.md), [ADR 0038](docs/adr/0038-tv-home-preview-and-scroll-cue.md), [ADR 0039](docs/adr/0039-tv-view-rail-and-focus-restoration.md) et [moteur et comptes IPTV](packages/iptv/README.md).
 - Gestionnaire unifié : Mes services / À ajouter expose les services compilés et les extensions natives installées. Les extensions vidéo installées sont également listées dans Services vidéo et peuvent être activées ou désactivées depuis leur fiche.
 - SDK TypeScript indépendant de React Native, validation Zod, annulation, délais et isolation des erreurs.
 
@@ -87,17 +87,17 @@ apps/tv                      Application et écrans TV
 packages/metro-ui            Thème, focus, tuiles et animations ; aucun domaine média
 packages/plugin-sdk          Contrats publics et schémas ; aucune dépendance React Native
 packages/plugin-manager      Registre, cycle de vie, agrégation et validation
-plugins/development/skyplay-tv Service TV intégré utilisant uniquement le SDK public
+packages/iptv               Moteur IPTV intégré, listes personnelles et comptes Xtream
 tests/fixtures               Catalogue fictif réservé aux tests
 tests                        Tests des contrats, du gestionnaire et des parcours UI
 docs                         Architecture, décisions, SDK, tests et suite du projet
 ```
 
-Les écrans reçoivent les résultats des gestionnaires. Le point de composition enregistre SkyPlay TV ; les extensions vidéo installables alimentent le catalogue séparément. Les fixtures des tests ne sont pas importées par l’application. Les extensions programmables installées utilisent le runtime décrit dans le SDK et partagent le processus : elles ne sont pas une sandbox.
+Les écrans reçoivent les résultats des gestionnaires. Le registre de production ne contient aucun service fictif ; les extensions vidéo installables alimentent le catalogue séparément. Les fixtures des tests ne sont pas importées par l’application. Les extensions programmables installées utilisent le runtime décrit dans le SDK et partagent le processus : elles ne sont pas une sandbox.
 
 ## Limites de cette tranche
 
-Les favoris du shell restent en mémoire pendant la session. Les catalogues générés, correspondances de métadonnées et réglages d’extensions ont leur stockage natif ; la lecture vidéo utilise Media3. Les sources IPTV/M3U/XMLTV et serveurs distants restent à implémenter. Le SDK compilé reste expérimental et limité à une instance par plugin. SkyPlay TV est une démonstration du guide, pas un service de télévision réel. L’interface est en français ; l’anglais reste à ajouter.
+Les favoris du shell restent en mémoire pendant la session. Catalogues générés, métadonnées, réglages d’extensions et dernière chaîne TV ont leur stockage natif ; la lecture vidéo utilise Media3. IPTV.org expose les flux HLS HTTPS et les horaires disponibles, sans garantie de couverture EPG ou de disponibilité des diffuseurs. Les listes personnelles et comptes Xtream sont pris en charge ; les autres serveurs média restent à implémenter. Le SDK compilé reste expérimental et limité à une instance par plugin. L’interface est en français ; l’anglais reste à ajouter.
 
 Les sources du template iOS sont conservées sans développement ni validation tvOS. Le rendu, la télécommande, les animations, TalkBack et les performances doivent encore être vérifiés sur appareil. La configuration release héritée du template utilise la clé de développement : prévoir une signature dédiée avant toute distribution.
 

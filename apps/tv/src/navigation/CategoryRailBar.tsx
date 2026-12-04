@@ -1,7 +1,11 @@
 import React, { useImperativeHandle, useState } from 'react';
 import { Pressable, StyleSheet, TVFocusGuideView, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { theme, playCategorySound } from '@skyplay/metro-ui';
+import {
+  theme,
+  playCategorySound,
+  useFocusBoundary,
+} from '@skyplay/metro-ui';
 import { Copy } from '../components/Primitives';
 import { fr } from '../configuration/strings';
 import { NativeCategoryBar, nativeCategoryBar } from './NativeCategoryBar';
@@ -17,6 +21,7 @@ export function CategoryRailBar<T extends string>({
   onFocus,
   onBlur,
   preferred = false,
+  nativeEnabled = true,
   nextFocusDown,
   destinationRef,
   enabled = true,
@@ -33,6 +38,7 @@ export function CategoryRailBar<T extends string>({
   onFocus: () => void;
   onBlur?: () => void;
   preferred?: boolean;
+  nativeEnabled?: boolean;
   nextFocusDown?: number;
   destinationRef?: React.RefObject<((tag?: number) => void) | null>;
   enabled?: boolean;
@@ -44,7 +50,9 @@ export function CategoryRailBar<T extends string>({
   const [destination, setDestination] = useState(nextFocusDown);
   const resolvedDestination = destinationRef ? destination : nextFocusDown;
   useImperativeHandle(destinationRef, () => setDestination, []);
-  const Surface = nativeCategoryBar ? NativeCategoryBar! : View;
+  const useNativeBar = nativeEnabled && nativeCategoryBar;
+  useFocusBoundary(barRef, enabled && !useNativeBar);
+  const Surface = useNativeBar ? NativeCategoryBar! : View;
   const choose = (next: T) => {
     if (!enabled || next === active) return;
     playCategorySound(pages.indexOf(active), pages.indexOf(next));
@@ -61,7 +69,7 @@ export function CategoryRailBar<T extends string>({
     >
       <Surface
         style={{ flex: 1 }}
-        {...(nativeCategoryBar
+        {...(useNativeBar
           ? {
               groupKeys: pages,
               entryIds,
@@ -119,12 +127,12 @@ export function CategoryRailBar<T extends string>({
               <Copy
                 style={[
                   styles.label,
-                  !nativeCategoryBar && hub === active && styles.active,
+                  !useNativeBar && hub === active && styles.active,
                 ]}
               >
                 {labels[hub]}
               </Copy>
-              {!nativeCategoryBar && hub === active && focused && (
+              {!useNativeBar && hub === active && focused && (
                 <View pointerEvents="none" style={styles.underline} />
               )}
             </Pressable>

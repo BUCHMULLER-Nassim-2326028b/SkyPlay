@@ -1,6 +1,9 @@
 <resources>
+    <color name="tv_panel_background">#D9111111</color>
+    <color name="tv_panel_surface">#292929</color>
+    <color name="tv_panel_muted">#B8B8B8</color>
     <color name="playback_accent">#0072C6</color>
-    <color name="playback_scrim">#F2000000</color>
+    <color name="playback_scrim">#A6000000</color>
     <color name="playback_progress_focus">#260072C6</color>
     <color name="system_status_background">#D9111111</color>
     <color name="system_status_text">#FFFFFF</color>

@@ -15,6 +15,7 @@ export function GlobalNavigation({
   search,
   settings,
   services,
+  overVideo = false,
 }: {
   active: Hub;
   close: () => void;
@@ -22,6 +23,7 @@ export function GlobalNavigation({
   search: () => void;
   settings: () => void;
   services: () => void;
+  overVideo?: boolean;
 }) {
   const navigator = useRef<FocusNavigator>(null);
   const memory = useRef<Record<string, string>>({});
@@ -38,9 +40,15 @@ export function GlobalNavigation({
         focusable={false}
         accessible={false}
         onPress={close}
-        style={styles.backdrop}
+        style={overVideo ? styles.videoBackdrop : styles.backdrop}
       />
-      <View style={[styles.panel, {alignSelf: 'flex-end'}]}>
+      <View
+        style={[
+          styles.panel,
+          overVideo && styles.videoPanel,
+          {alignSelf: 'flex-end'},
+        ]}
+      >
         <Panorama direction={1}>
           <FocusScope
             memory={memory}

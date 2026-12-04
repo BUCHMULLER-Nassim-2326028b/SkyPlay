@@ -1,27 +1,29 @@
 import React from 'react';
 import Renderer, {act} from 'react-test-renderer';
 import {Text, NativeModules} from 'react-native';
-import {SkyPlayTVPlugin} from '@skyplay/tv-plugin';
+import {builtInServices} from '../apps/tv/src/app/builtInServices';
+import {coreTV} from '../apps/tv/src/tv/core';
 import {PluginManager} from '@skyplay/plugin-manager';
 import {ChannelsSchema, TVProgramSchema} from '@skyplay/plugin-sdk';
 import Application from '../apps/tv/App';
 import {LiveScreen} from '../apps/tv/src/screens/LiveScreen';
 import {channelPrograms, guideCells, TV_MINUTE} from '../apps/tv/src/screens/tvGuideModel';
 import {fr} from '../apps/tv/src/configuration/strings';
+import {FixturePlugin} from './fixtures/FixturePlugin';
 
 const now = new Date(2026, 11, 4, 20, 15).getTime();
 async function catalogue() {
-  const manager = new PluginManager(); manager.register(new SkyPlayTVPlugin(() => now));
+  const manager = new PluginManager(); manager.register(new FixturePlugin());
   await manager.setEnabled(manager.list()[0]!.instanceId, true);
-  const snapshot = await manager.catalog(); await manager.dispose(); return snapshot;
+  const snapshot = await manager.catalog(); await manager.dispose();
+  snapshot.channels.forEach(channel => {channel.programs = [0, 1, 2].map(index => ({id: String(index), title: `Programme ${index}`, startsAt: now - 15 * TV_MINUTE + index * 60 * TV_MINUTE, endsAt: now + 45 * TV_MINUTE + index * 60 * TV_MINUTE}));});
+  return snapshot;
 }
-test('SkyPlay TV supplies only TV, with ordered real-time intervals and no VOD entrypoint', async () => {
-  const plugin = new SkyPlayTVPlugin(() => now);
-  expect(plugin.manifest.name).toBe('SkyPlay TV');
-  expect(plugin.manifest.capabilities).toEqual(['live-tv', 'epg']);
-  expect('getCatalog' in plugin).toBe(false);
-  const snapshot = await catalogue();
-  expect(snapshot.items).toEqual([]); expect(snapshot.channels).toHaveLength(6);
+test('SkyPlay TV contains neither VOD nor fabricated TV schedules', async () => {
+  expect(builtInServices).toEqual([]); expect(coreTV.category).toBe('live-tv');
+  const manager = new PluginManager();
+  const snapshot = await manager.catalog(); await manager.dispose();
+  expect(snapshot.items).toEqual([]); expect(snapshot.channels).toEqual([]);
   expect(ChannelsSchema.safeParse(snapshot.channels).success).toBe(true);
   expect(snapshot.channels.every(channel => channel.programs?.some(program => program.startsAt <= now && program.endsAt > now))).toBe(true);
   expect(TVProgramSchema.safeParse({id: 'bad', title: 'Bad', startsAt: now, endsAt: now}).success).toBe(false);
@@ -46,10 +48,17 @@ test('programme focus updates its details, time navigation works and no fake str
     await act(async () => {pressable(id).props.onFocus();});
     expect(tree.root.findByProps({testID: 'tv-program-details'}).findAllByType(Text).some(node => node.props.children === future.title)).toBe(true);
     await act(async () => {pressable(id).props.onPress();});
-    expect(tree.root.findByProps({testID: 'tv-program-details'}).findAllByType(Text).some(node => node.props.children === fr.tvNoStream)).toBe(true);
+    expect(tree.root.findByProps({testID: 'tv-program-details'}).findAllByType(Text).some(node => node.props.children === fr.tvStreamError)).toBe(true);
     await act(async () => {pressable('tv-later').props.onPress(); pressable('live-guide').props.onPress();});
     expect(onGuide).toHaveBeenCalledTimes(1);
     expect(pressable(channels[0]!.key)).toBeDefined();
+    const play = jest.fn();
+    await act(async () => {tree.update(<LiveScreen channels={channels} guide onPlay={play} extensions={() => {}} />);});
+    await act(async () => {pressable('tv-now').props.onPress();});
+    await act(async () => {pressable(id).props.onPress();});
+    expect(play).not.toHaveBeenCalled();
+    await act(async () => {pressable(`tv-guide-channel-${channels[0]!.key}`).props.onPress();});
+    expect(play).toHaveBeenCalledWith(channels[0]!.key);
   } finally {await act(async () => tree?.unmount()); jest.restoreAllMocks();}
 });
 test('the default application has TV but no compiled VOD or studio catalogue', async () => {
@@ -58,7 +67,7 @@ test('the default application has TV but no compiled VOD or studio catalogue', a
   try {
     await act(async () => {tree = Renderer.create(<Application />);});
     await act(async () => {await new Promise<void>(resolve => setTimeout(resolve, 50));});
-    expect(tree.root.findAllByProps({testID: 'home-tv-only'}).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({testID: 'tv-entry'}).length).toBeGreaterThan(0);
     const json = JSON.stringify(tree.toJSON()); expect(json).not.toContain('Orbital'); expect(json).not.toContain('SkyPlay Studio');
   } finally {await act(async () => tree?.unmount()); NativeModules.SkyPlayAddons = previous;}
 });
