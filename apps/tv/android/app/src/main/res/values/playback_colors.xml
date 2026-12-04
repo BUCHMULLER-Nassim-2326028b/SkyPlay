@@ -2,6 +2,6 @@
     <color name="playback_accent">#0072C6</color>
     <color name="playback_scrim">#F2000000</color>
     <color name="playback_progress_focus">#260072C6</color>
-    <color name="system_status_background">#D9191919</color>
+    <color name="system_status_background">#D9111111</color>
     <color name="system_status_text">#FFFFFF</color>
 </resources>

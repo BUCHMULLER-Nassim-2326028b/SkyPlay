@@ -208,7 +208,7 @@ export function DetailsScreen({
         if (target.episode) setActiveEpisodeId(target.episode.id);
         if (source.kind === 'remote') {playSource(source); closePicker(true); return;}
         setNotice(
-          fr.playbackSelected(
+          fr.sourceUnsupported(
             target.title,
             `${source.label} (${source.quality})`,
           ),
@@ -252,7 +252,7 @@ export function DetailsScreen({
       if (episode) setActiveEpisodeId(episode.id);
       if (single.kind === 'remote') {await playSource(single); return;}
       setNotice(
-        fr.playbackSelected(targetTitle, `${single.label} (${single.quality})`),
+        fr.sourceUnsupported(targetTitle, `${single.label} (${single.quality})`),
       );
       return;
     }
@@ -317,7 +317,6 @@ export function DetailsScreen({
         <Copy style={styles.meta}>
           {mediaMetadata(item, true)}
           {episodes.length > 0 && ` · ${episodesLoading ? fr.episodesLoading : fr.episodeCount(episodeInfo?.total ?? episodes.length)}`}
-          {!item.addonId && ` · ${fr.demoContent}`}
         </Copy>
       </View>
       <Copy lines={4} style={styles.description}>
@@ -643,7 +642,7 @@ export function SourcePicker({
                       key={source.id}
                       id={`source-${source.id}`}
                       variant="control"
-                      label={`${source.label}, ${source.quality}, ${source.language}, ${source.kind === 'mock' ? fr.fictionalSource : fr.sourceLive}`}
+                      label={`${source.label}, ${source.quality}, ${source.language}, ${source.kind !== 'remote' ? fr.sourceUnavailable : fr.sourceLive}`}
                       onPress={() => onSelect(source)}
                       selected={isSelected}
                       style={[
@@ -664,7 +663,7 @@ export function SourcePicker({
                   );
                 })}
               </View>
-              <Copy style={styles.pickerNotice}>{target.sources.every(source => source.kind === 'mock') ? fr.sourceMock : fr.sourceLive}</Copy>
+              <Copy style={styles.pickerNotice}>{target.sources.every(source => source.kind !== 'remote') ? fr.sourceUnavailable : fr.sourceLive}</Copy>
             </TVFocusGuideView>
           </FocusScope>
         </Panorama>

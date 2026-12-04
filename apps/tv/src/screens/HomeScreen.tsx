@@ -10,7 +10,7 @@ import {
 } from '@skyplay/metro-ui';
 import type { CatalogItem, Channel } from '@skyplay/plugin-sdk';
 import { Artwork } from '../components/Artwork';
-import { Copy, EmptyState } from '../components/Primitives';
+import { Button, Copy, EmptyState } from '../components/Primitives';
 import { fr } from '../configuration/strings';
 import { homeCells, homeGrid } from './homeGrid';
 
@@ -72,6 +72,17 @@ export function HomeScreen({
   const [livePaused, setLivePaused] = useState(false);
   const hero = items[0];
   if (!hero) {
+    const channel = channels[0];
+    if (channel) return <View style={{width: homeGrid.width, gap: 20}} testID="home-tv-only">
+      <MetroTile id="home-program" label={`${fr.tvGuideTitle}, ${channel.name}`} onPress={() => guide(channel)} style={{width: homeGrid.width, height: 190}}>
+        <Artwork kind={channel.artwork} />
+        <View style={[styles.heroCaption, {backgroundColor: theme.colors.overlay}]}>
+          <MetroIcon name="tv" size={36} /><View style={{gap: 5}}><Copy style={{fontSize: 28, fontWeight: '300'}}>{fr.tvGuideTitle}</Copy><Copy>{channel.name} · {channel.current}</Copy></View>
+        </View>
+      </MetroTile>
+      <Copy>{fr.homeAddVideos}</Copy>
+      <Button id="empty-extensions" title={fr.addService} onPress={extensions} />
+    </View>;
     return (
       <EmptyState
         title={fr.emptyTitle}

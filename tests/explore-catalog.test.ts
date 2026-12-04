@@ -1,5 +1,5 @@
 import type {CatalogItem} from '@skyplay/plugin-sdk';
-import {MockPlugin} from '@skyplay/mock-plugin';
+import {FixturePlugin as MockPlugin} from './fixtures/FixturePlugin';
 import {
   exploreCatalog,
   searchCatalog,

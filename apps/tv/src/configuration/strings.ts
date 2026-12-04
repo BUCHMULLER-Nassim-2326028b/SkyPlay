@@ -1,5 +1,16 @@
 // Centralized UI copy. Additional locales can implement this same dictionary.
 export const fr = {
+  appName: 'SkyPlay',
+  homeAddVideos: 'Ajoutez un service vidéo pour retrouver ses films et ses séries ici.',
+  tvGuideTitle: 'Guide TV',
+  tvDemoLabel: 'Démonstration',
+  tvPreview: 'Aperçu de la chaîne',
+  tvNoStream: 'Chaîne de démonstration : aucun flux de télévision réel n’est diffusé.',
+  tvEmptyTitle: 'Votre télévision, ici',
+  tvEmptyHelp: 'Activez un service TV pour retrouver ses chaînes et ses programmes.',
+  tvNoProgram: 'Programme non renseigné',
+  tvEarlier: 'Plus tôt', tvLater: 'Plus tard', tvNow: 'Maintenant', tvFullGuide: 'Guide complet',
+  tvGuideHint: 'Flèches : parcourir les programmes · OK : informations · Retour : écran précédent',
   readerResolving: 'Recherche des lecteurs…',
   readerWait: 'Certains lecteurs prennent du temps. La recherche continue ; vous pouvez l’annuler avec Retour.',
   readerCancel: 'Annuler la recherche',
@@ -56,7 +67,6 @@ export const fr = {
   seriesPlural: 'séries',
   exploreTitle: 'tous vos univers',
   exploreFeatured: 'à votre rythme',
-  exploreResumeDemo: 'reprendre',
   exploreCatalog: 'tout le catalogue',
   recentAdditions: 'nouveaux ajouts',
   recentAdditionsNotice:
@@ -105,7 +115,6 @@ export const fr = {
   servicesSubtitle: 'Découvrez les extensions SkyPlay',
   offline: 'Local · Sans compte',
   prototype: 'APERÇU TECHNIQUE 01',
-  mockNotice: 'Catalogue et programmes fictifs · Aucune diffusion réelle',
   emptyTitle: 'à vous de jouer !',
   emptySubtitle:
     'Ajoutez des services pour commencer à explorer votre catalogue.',
@@ -117,7 +126,6 @@ export const fr = {
   min: 'min',
   sources: 'Sources disponibles',
   sourcesTitle: 'Sources',
-  demoContent: 'Démonstration',
   chooseSource: 'Choisir une source',
   closeSources: 'Fermer les sources',
   sourceCount: (count: number) => `${count} source${count > 1 ? 's' : ''}`,
@@ -133,13 +141,8 @@ export const fr = {
   episodeCode: (season: number, number: number) =>
     `S${String(season).padStart(2, '0')} · E${String(number).padStart(2, '0')}`,
   backToDetails: 'Retour à la fiche',
-  sourceMock: 'Source fictive. Lecture indisponible dans cette tranche',
-  preview: 'Aperçu de la lecture',
-  previewInfo:
-    'Ce contenu et ses sources sont fictifs. Le lecteur multimédia sera intégré dans une prochaine tranche.',
-  playbackSelected: (target: string, source: string) =>
-    `${target} · ${source} — Ce contenu et ses sources sont fictifs. Le lecteur multimédia sera intégré dans une prochaine tranche.`,
-  noPlayback: '▷  Lecture · démo',
+  sourceUnavailable: 'Source indisponible',
+  sourceUnsupported: (target: string, source: string) => `${target} · ${source} — Lecture indisponible pour cette source.`,
   favorite: 'Ajouter aux favoris',
   unfavorite: 'Retirer des favoris',
   libraryTitle: 'votre bibliothèque',
@@ -169,7 +172,7 @@ export const fr = {
   addonSelectHint: 'Sélectionnez une extension dans la liste pour gérer ses options.',
   addonRepositoryHelp: 'Indiquez l’adresse HTTPS d’un dépôt pour consulter ses extensions, puis choisissez celles à installer.',
   addonCategories: {all: 'Toutes', video: 'Vidéo', 'live-tv': 'Télévision', metadata: 'Métadonnées', tools: 'Outils'},
-  builtIn: 'Extension intégrée · Démonstration',
+  builtIn: 'Extension intégrée',
   enabled: 'Activée',
   disabled: 'Désactivée',
   initializing: 'Initialisation',
@@ -211,15 +214,12 @@ export const fr = {
   demoChannels: 'chaînes démo',
   activeExtensions: (count: number) =>
     `${count} extension${count > 1 ? 's' : ''} active${count > 1 ? 's' : ''}`,
-  demoCatalogSummary: (count: number) =>
-    `${count} œuvres fictives · Toutes vos sources, un seul catalogue`,
+  catalogSummary: (count: number) =>
+    `${count} œuvres · Toutes vos sources, un seul catalogue`,
   discoverCaption: 'FILMS, SÉRIES & NOUVEAUX HORIZONS',
   demonstration: 'DÉMONSTRATION',
   demoBadge: 'DÉMO',
-  studioName: 'SKYPLAY STUDIO',
-  fictitiousCreation: 'UNE CRÉATION FICTIVE',
   fictionalChannel: 'chaîne fictive',
-  fictionalSource: 'source fictive',
   channels: 'CHAÎNES',
   fictionalProgram: 'PROGRAMME FICTIF',
   homeProfile: 'mon espace',

@@ -108,7 +108,7 @@ export function CatalogScreen({
         <Copy style={common.subtitle}>
           {mode === 'library'
             ? fr.sessionNotice
-            : fr.demoCatalogSummary(eligible.length)}
+            : fr.catalogSummary(eligible.length)}
         </Copy>
       )}
       {mode === 'catalog' && (

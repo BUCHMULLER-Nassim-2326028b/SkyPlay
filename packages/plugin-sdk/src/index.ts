@@ -163,7 +163,8 @@ export const ManifestSchema = z
   .strict();
 export type PluginManifest = z.infer<typeof ManifestSchema>;
 
-const MockSourceSchema = z.object({
+/** Compatibility with saved legacy entries; no shipping VOD provider emits these. */
+const LegacySourceSchema = z.object({
   id: z.string().min(1).max(120),
   label: z.string().max(100),
   quality: z.enum(['HD', 'Full HD', '4K']),
@@ -171,7 +172,7 @@ const MockSourceSchema = z.object({
   kind: z.literal('mock'),
 });
 
-const SourceSchema = z.union([MockSourceSchema, RemotePlaybackSourceSchema.extend({kind: z.literal('remote')})]);
+const SourceSchema = z.union([LegacySourceSchema, RemotePlaybackSourceSchema.extend({kind: z.literal('remote')})]);
 
 const EpisodeSchema = z.object({
   id: z.string().min(1).max(120),
@@ -231,6 +232,16 @@ export type CatalogItem = Media & {
   key: string;
 };
 
+export const TVProgramSchema = z.object({
+  id: z.string().min(1).max(150),
+  title: z.string().min(1).max(150),
+  startsAt: z.number().int().nonnegative(),
+  endsAt: z.number().int().nonnegative(),
+  description: z.string().max(1500).optional(),
+  category: z.string().max(80).optional(),
+}).strict().refine(program => program.endsAt > program.startsAt, 'Invalid programme interval');
+export type TVProgram = z.infer<typeof TVProgramSchema>;
+
 export const ChannelSchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().max(80),
@@ -240,6 +251,7 @@ export const ChannelSchema = z.object({
   next: z.string().max(150),
   start: z.string().regex(/^\d{2}:\d{2}$/),
   end: z.string().regex(/^\d{2}:\d{2}$/),
+  programs: z.array(TVProgramSchema).max(288).refine(programs => new Set(programs.map(program => program.id)).size === programs.length && programs.every((program, index) => !index || programs[index - 1]!.endsAt <= program.startsAt), 'Overlapping or duplicate programmes').optional(),
 });
 export type Channel = z.infer<typeof ChannelSchema> & {
   pluginId: string;

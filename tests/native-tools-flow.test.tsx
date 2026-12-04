@@ -27,7 +27,7 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
         await new Promise((resolve) => setTimeout(resolve, 60));
       });
     }
-    await act(async () => button('hero').props.onFocus());
+    await act(async () => button('home-program').props.onFocus());
     const world = tree!.root.findByType(HubPanorama);
     const pageScope = world
       .findAllByType(FocusScope)
@@ -44,7 +44,7 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
     expect(rootScope().props.acceptFocus('header-menu')).toBe(true);
     await act(async () => button('header-menu').props.onFocus());
     expect(restore).not.toHaveBeenCalled();
-    expect(pageScope.props.memory.current.home).toBe('hero');
+    expect(pageScope.props.memory.current.home).toBe('home-program');
     await act(async () => button('header-menu').props.onFocus());
     await act(async () => button('header-menu').props.onPress());
     const tools = () =>
@@ -56,7 +56,7 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
     await act(async () => button('navigation-close').props.onPress());
     expect(tools().props.navigationEnabled).toBe(true);
     expect(rootScope().props.acceptFocus('header-menu')).toBe(true);
-    expect(pageScope.props.memory.current.home).toBe('hero');
+    expect(pageScope.props.memory.current.home).toBe('home-program');
     await act(async () => button('header-menu').props.onPress());
     await act(async () => button('global-nav-settings').props.onPress());
     expect(button('settings-motion')).toBeDefined();

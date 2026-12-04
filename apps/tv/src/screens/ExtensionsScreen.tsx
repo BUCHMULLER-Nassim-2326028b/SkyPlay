@@ -273,7 +273,7 @@ export function ExtensionsScreen({
                     {currentPlugin.status === 'ready' && (
                       <Button
                         id={`browse-${currentPlugin.instanceId}`}
-                        title={fr.serviceOpenCatalog}
+                        title={currentPlugin.manifest.capabilities.includes('catalog') ? fr.serviceOpenCatalog : fr.tvGuideTitle}
                         primary
                         onPress={() =>
                           openAddonCatalog(currentPlugin.instanceId)

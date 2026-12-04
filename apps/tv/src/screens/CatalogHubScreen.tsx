@@ -54,8 +54,8 @@ function ServiceShelf({addons, plugins, service, manage, focused}: {
 }) {
   const list = useRef<ScrollView>(null);
   const entries = [
-    ...addons.filter(item => item.category === 'video').map(item => ({id: `service-addon-${item.id}`, source: item.id, name: item.name, enabled: !!item.enabled, demo: false})),
-    ...plugins.filter(item => item.manifest.capabilities.includes('catalog')).map(item => ({id: `service-${item.instanceId}`, source: item.instanceId, name: item.manifest.name, enabled: item.status === 'ready', demo: true})),
+    ...addons.filter(item => item.category === 'video').map(item => ({id: `service-addon-${item.id}`, source: item.id, name: item.name, enabled: !!item.enabled, builtin: false})),
+    ...plugins.filter(item => item.manifest.capabilities.includes('catalog')).map(item => ({id: `service-${item.instanceId}`, source: item.instanceId, name: item.manifest.name, enabled: item.status === 'ready', builtin: true})),
   ];
   return <ScrollView ref={list} testID="service-shelf" style={styles.serviceViewport} contentContainerStyle={styles.serviceGrid} focusable={false} removeClippedSubviews={false}>
     {entries.map((item, index) => <MetroTile key={item.id} id={item.id} label={`${item.name}, ${item.enabled ? fr.serviceOpenCatalog : fr.serviceActivate}`}
@@ -64,7 +64,7 @@ function ServiceShelf({addons, plugins, service, manage, focused}: {
       style={styles.service}>
       <View style={styles.serviceContent}><View style={styles.serviceHeading}><MetroIcon name="apps" size={32} /><Copy style={styles.serviceState}>{item.enabled ? fr.enabled : fr.disabled}</Copy></View>
       <Copy lines={1} style={styles.serviceName}>{item.name}</Copy>
-      <Copy style={styles.serviceHint}>{item.demo ? fr.builtIn : item.enabled ? fr.serviceOpenCatalog : fr.serviceActivate}</Copy></View>
+      <Copy style={styles.serviceHint}>{item.builtin ? fr.builtIn : item.enabled ? fr.serviceOpenCatalog : fr.serviceActivate}</Copy></View>
     </MetroTile>)}
     <MetroTile id="catalog-add-service" label={fr.addService} style={styles.add} onPress={() => manage(undefined, true)} onFocused={() => {focused('catalog-add-service'); list.current?.scrollTo({y: Math.max(0, Math.floor(entries.length / 4) - 1) * 174, animated: false});}}>
       <View style={styles.serviceContent}><MetroIcon name="apps" size={32} />

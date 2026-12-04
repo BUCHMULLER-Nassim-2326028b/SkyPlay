@@ -3,7 +3,10 @@ import Renderer, {act} from 'react-test-renderer';
 import type {ReactTestInstance, ReactTestRenderer} from 'react-test-renderer';
 import {BackHandler, DeviceEventEmitter, TVEventHandler} from 'react-native';
 import {HubPanorama} from '@skyplay/metro-ui';
-import SkyPlayApp from '../apps/tv/App';
+import Application from '../apps/tv/App';
+import {FixturePlugin} from './fixtures/FixturePlugin';
+const testServices = [{manifest: new FixturePlugin().manifest, create: () => new FixturePlugin()}];
+const SkyPlayApp = () => <Application services={testServices} />;
 import {fr} from '../apps/tv/src/configuration/strings';
 import * as Native from 'react-native';
 
@@ -558,7 +561,7 @@ describe('TV application flows under native Jest mocks', () => {
     await act(async () => pressable(tree, 'navigation-close').props.onPress());
     expect(bar().props.accessibilityValue.text).toBe(fr.videoServices);
   });
-  test('Anime-Sama appears in video services and SkyPlay Studio is the only demo service', async () => {
+  test('Anime-Sama appears in video services alongside an explicitly injected test catalogue', async () => {
     const previous = Native.NativeModules.SkyPlayAddons;
     const invoke = jest.fn(async (_id: string, method: string, raw: string) => {
       const args = JSON.parse(raw);

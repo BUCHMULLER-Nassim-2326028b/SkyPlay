@@ -1,5 +1,23 @@
 # Validation réellement exécutée
 
+## SkyPlay TV et suppression de la VOD fictive — 4 décembre 2026
+
+`npm run typecheck`, `npm run lint`, `npm test` et `npm run bundle:android` passent : 29 suites, 147 tests. Les nouveaux cas vérifient les seules capacités TV/EPG du service intégré, les six chaînes et leurs intervalles, le passage de minuit des horaires historiques, le découpage proportionnel, les détails au focus et les commandes temporelles. L’application sans service vidéo ne contient aucune œuvre fictive. Le parcours des outils natifs vérifie aussi le focus depuis cette entrée TV.
+
+Les anciennes données VOD sont uniquement dans `tests/fixtures`, injectées par les tests de parcours. Vérification du bundle produit : `org.skyplay.tv` présent ; `org.skyplay.mock`, `SkyPlay Studio` et `orbital-s01e01` absents. Aucune donnée utilisateur effacée. Pas d’APK produit ni de navigation physique ou de défilement natif validés pour cette refonte ; SkyPlay TV ne diffuse aucun flux réel.
+
+## Fond général assombri — 4 décembre 2026
+
+Le thème React et le fond natif de démarrage utilisent maintenant `#111111`. Le bandeau système utilise la même teinte avec son opacité existante. `:app:processDebugResources` passe ; aucun APK produit, installation ou aperçu lancé pour ce changement de couleurs.
+
+## Logo d’en-tête et variantes — 4 décembre 2026
+
+TypeScript, lint, **28 suites / 143 tests** et le bundle Android passent. Metro embarque les quatre PNG du registre `branding`. Leurs empreintes correspondent aux originaux utilisateur ; les dimensions et la présence de transparence ont été vérifiées. L’en-tête utilise le logo complet blanc avec une description accessible et un conteneur non focalisable. Aucun APK produit, installation ou aperçu lancé pour cette modification.
+
+## Icône et bannière fournies — 4 décembre 2026
+
+Les PNG de 1024 × 1024 et 1920 × 1080 ont été copiés depuis les fichiers utilisateur sans modification ; les empreintes SHA-256 sont identiques aux originaux. Les deux ressources bitmap Android gardent les références du manifeste et la compilation `:app:processDebugResources` passe. Aucun APK produit ou installé pour cette intégration ; l’apparence dans le lanceur devra être vérifiée après reconstruction de l’application.
+
 ## Liste à vide et défilement progressif — 4 décembre 2026
 
 TypeScript, lint, **28 suites / 143 tests** et le bundle Android passent. Les nouveaux cas vérifient l’admission de quatre métadonnées sur une liste de 700 œuvres, la priorité aux œuvres visibles après défilement, l’absence d’annulation quand une page est ajoutée hors de cette fenêtre, et la stabilité des références des cartes éloignées. Les résultats restent à leur place après traduction et une correspondance fournie sur un alias n’est pas supprimée par un second filtre sur le titre affiché. La suite est demandée avant la dernière rangée.

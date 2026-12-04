@@ -1,4 +1,5 @@
 import {SystemStatusBar} from '../components/SystemStatusBar';
+import {branding} from '../assets/branding';
 import {ServiceHubScreen} from '../screens/ServiceHubScreen';
 import {ArtworkScope} from '../components/Artwork';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -6,6 +7,7 @@ import {
   ActivityIndicator,
   BackHandler,
   DeviceEventEmitter,
+  Image,
   StatusBar,
   StyleSheet,
   View,
@@ -32,7 +34,6 @@ import type {
 } from '@skyplay/metro-ui';
 import type { CatalogItem } from '@skyplay/plugin-sdk';
 import { PluginManager } from '@skyplay/plugin-manager';
-import { MockPlugin } from '@skyplay/mock-plugin';
 import { Copy, common } from '../components/Primitives';
 import { fr } from '../configuration/strings';
 import { ScreenHeader } from '../components/ScreenHeader';
@@ -50,6 +51,7 @@ import { DiscoveryScreen } from '../screens/DiscoveryScreen';
 import { CatalogHubScreen, firstService } from '../screens/CatalogHubScreen';
 import type { CatalogCategory } from '../screens/CatalogHubScreen';
 import { builtInServices } from './builtInServices';
+import type {BuiltInService} from './builtInServices';
 import {
   DetailBackdrop,
   DetailsScreen,
@@ -126,10 +128,10 @@ function Clock() {
   );
 }
 
-export default function SkyPlayApp() {
+export default function SkyPlayApp({services = builtInServices}: {services?: BuiltInService[]} = {}) {
   const [manager] = useState(() => {
     const instance = new PluginManager();
-    instance.register(new MockPlugin());
+    services.forEach(service => instance.register(service.create()));
     return instance;
   });
   const [routes, setRoutes] = useState<Route[]>([{ kind: 'hub', hub: 'home' }]);
@@ -389,7 +391,7 @@ export default function SkyPlayApp() {
   };
   const initialForHub = (page: Hub) => {
     if (page === 'home')
-      return snapshot.items.length ? 'hero' : 'empty-extensions';
+      return snapshot.items.length ? 'hero' : snapshot.channels.length ? 'home-program' : 'empty-extensions';
     if (page === 'live') return snapshot.channels[0]?.key ?? 'empty-extensions';
     if (page === 'explore') return snapshot.items[0]?.key ?? 'explore-services';
     return libraryEntry(Object.values(favorites), libraryState);
@@ -435,11 +437,23 @@ export default function SkyPlayApp() {
   // A removed provider must not leave the preferred focus on a non-existent tile.
   if (
     !snapshot.items.length &&
+    !((hub === 'home' || hub === 'live') && snapshot.channels.length) &&
     route.kind === 'hub' &&
     !loading &&
     hub !== 'library'
   ) {
     delete memory.current[routeKey];
+  }
+  if (
+    route.kind === 'hub' &&
+    hub === 'home' &&
+    !loading &&
+    pendingFocus.current?.group === routeKey &&
+    pendingFocus.current.zone === 'content' &&
+    ['hero', 'home-program', 'empty-extensions'].includes(pendingFocus.current.id ?? '')
+  ) {
+    // Providers can finish initialization after the first empty render.
+    pendingFocus.current.id = initialForHub(hub);
   }
   const onFocused = (id: string) => {
     catalogBarFocused.current = false;
@@ -700,12 +714,12 @@ export default function SkyPlayApp() {
         plugins={plugins}
         installedAddons={installedAddons}
         setAddonEnabled={addonRuntime.enable}
-        openAddonCatalog={serviceId => push({kind: 'service', serviceId, name: installedAddons.find(addon => addon.id === serviceId)?.name ?? plugins.find(plugin => plugin.instanceId === serviceId)?.manifest.name ?? fr.videoServices})}
+        openAddonCatalog={serviceId => {const plugin = plugins.find(value => value.instanceId === serviceId); if (plugin?.manifest.capabilities.includes('live-tv') && !plugin.manifest.capabilities.includes('catalog')) push({kind: 'guide'}); else push({kind: 'service', serviceId, name: installedAddons.find(addon => addon.id === serviceId)?.name ?? plugin?.manifest.name ?? fr.videoServices});}}
         initialTab={route.tab}
         initialId={route.serviceId}
-        available={builtInServices.map(service => service.manifest)}
+        available={services.map(service => service.manifest)}
         add={async id => {
-          const service = builtInServices.find(
+          const service = services.find(
             value => value.manifest.id === id,
           );
           if (!service) throw new Error('Unknown built-in service');
@@ -731,7 +745,7 @@ export default function SkyPlayApp() {
     );
   } else if (route.kind === 'guide') {
     content = (
-      <LiveScreen channels={snapshot.channels} guide extensions={extensions} />
+      <LiveScreen channels={snapshot.channels} guide initialChannelKey={route.channelKey} extensions={extensions} />
     );
   } else if (route.kind === 'catalog') {
     content = (
@@ -890,6 +904,7 @@ export default function SkyPlayApp() {
         <LiveScreen
           channels={snapshot.channels}
           guide={false}
+          active={route.kind === 'hub' && page === hub && !menuOpen}
           extensions={extensions}
           onGuide={() => push({ kind: 'guide' })}
         />
@@ -965,8 +980,14 @@ export default function SkyPlayApp() {
               {route.kind === 'hub' ? (
                 <>
                   <View style={styles.header}>
-                    <View style={styles.brand}>
-                      <Copy style={styles.brandName}>skyplay</Copy>
+                    <View style={styles.brand} accessible accessibilityRole="image" accessibilityLabel={fr.appName} focusable={false}>
+                      <Image
+                        source={branding.wordmarkWhite}
+                        resizeMode="contain"
+                        fadeDuration={0}
+                        accessible={false}
+                        style={styles.brandLogo}
+                      />
                     </View>
                     <ToolsSurface
                       testID="header-tools"
@@ -1118,7 +1139,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  brandName: { fontSize: 28, fontWeight: '200', letterSpacing: -1 },
+  brandLogo: { width: 116, height: 32 },
   tools: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -16,7 +16,7 @@
     "@skyplay/metro-ui": "0.1.0",
     "@skyplay/plugin-sdk": "0.1.0",
     "@skyplay/plugin-manager": "0.1.0",
-    "@skyplay/mock-plugin": "0.1.0"
+    "@skyplay/tv-plugin": "0.1.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

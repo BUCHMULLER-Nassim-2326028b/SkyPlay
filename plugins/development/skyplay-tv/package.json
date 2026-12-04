@@ -1,10 +1,8 @@
 {
-  "name": "@skyplay/mock-plugin",
+  "name": "@skyplay/tv-plugin",
   "version": "0.1.0",
   "private": true,
   "main": "src/index.ts",
   "types": "src/index.ts",
-  "dependencies": {
-    "@skyplay/plugin-sdk": "0.1.0"
-  }
+  "dependencies": {"@skyplay/plugin-sdk": "0.1.0"}
 }

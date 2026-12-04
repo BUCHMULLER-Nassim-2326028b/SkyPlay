@@ -41,7 +41,7 @@ Les écrans et le domaine restent en React/TypeScript. Kotlin prend en charge le
 
 L’accueil affiche les six premières œuvres du catalogue actif une seule fois, avec la silhouette Metro conservée et une carte contextuelle de programme à la place des raccourcis. Le choix n’est pas présenté comme un moteur de recommandation personnalisé. Cette carte ouvre `guide` avec `channelKey`, prioritaire sur la mémoire d’une précédente visite du guide. Les cartes sans donnée sont omises. Voir [ADR 0016](adr/0016-content-first-home.md).
 
-Le rail comporte Accueil, TV, Explorer et Bibliothèque. Explorer conserve une composition visuelle Metro : reprise de démonstration, services, catalogue et nouveaux ajouts. La route `catalog` porte un rail secondaire Films / Séries / Services vidéo. Les deux premiers groupes conservent leur composition à l’affiche, avec boutons Genres, Recherche et Nouveautés. La route `genres` présente le menu illustré des genres ; une route `collection` propre au type et au genre affiche ensuite les œuvres. La route `browse` sert uniquement à rechercher dans Films et Séries ensemble. Chaque niveau possède sa mémoire de focus et de défilement. Voir [ADR 0013](adr/0013-catalog-collections-search-services.md).
+Le rail comporte Accueil, TV, Explorer et Bibliothèque. Explorer conserve une composition visuelle Metro : découverte, services, catalogue et nouveaux ajouts. La route `catalog` porte un rail secondaire Films / Séries / Services vidéo. Les deux premiers groupes conservent leur composition à l’affiche, avec boutons Genres, Recherche et Nouveautés. La route `genres` présente le menu illustré des genres ; une route `collection` propre au type et au genre affiche ensuite les œuvres. La route `browse` sert uniquement à rechercher dans Films et Séries ensemble. Chaque niveau possède sa mémoire de focus et de défilement. Voir [ADR 0013](adr/0013-catalog-collections-search-services.md).
 
 La bibliothèque utilise `LibraryScreen`, avec une grille dédiée et un état `LibraryState` conservé dans le shell. Chaque filtre Tout / Films / Séries possède sa sélection et son défilement. Les favoris sont actualisés depuis les métadonnées actives et restent consultables depuis leur instantané en l’absence du service. Voir [ADR 0014](adr/0014-library-favorites.md).
 
@@ -53,11 +53,11 @@ Les fiches de contenu sont autonomes, sans barre de catégories ni outils du das
 
 ## Flux de données
 
-`SkyPlayApp` crée le gestionnaire, enregistre `MockPlugin` (SkyPlay Studio), active l’instance puis demande son catalogue via `useCatalog`. Le registre `builtInServices` au point de composition ne contient que ce service fictif. `useInstalledCatalog` lit les extensions natives installées, valide leurs pages puis ajoute les œuvres des extensions activées au catalogue combiné. `CatalogHubScreen` affiche les extensions vidéo installées dans Services vidéo, avant SkyPlay Studio ; sélectionner une extension ouvre sa gestion. `ExtensionsScreen` présente ensemble les `PluginInfo` compilés et les extensions natives ; chaque type conserve son gestionnaire de cycle de vie, et l’activation d’une extension utilise le pont natif. Aucun écran n’importe de fixture. Voir [ADR 0023](adr/0023-addon-services-unification.md).
+`SkyPlayApp` enregistre `SkyPlayTVPlugin` depuis `builtInServices`. Ce service intégré déclare uniquement `live-tv` et `epg` ; il ne possède pas de catalogue VOD. Les extensions vidéo installées alimentent le catalogue commun et Services vidéo. Le routage suit les capacités : un service TV ouvre le guide, un service vidéo son catalogue. Les gestionnaires conservent leurs cycles de vie respectifs. Les tests injectent un registre de fixtures au point de composition ; aucun écran ni registre de production ne les importe. Voir [ADR 0033](adr/0033-tv-only-builtin-and-programme-guide.md).
 
 `plugin-sdk` expose les schémas Zod et les interfaces TypeScript. `CatalogPlugin` et `LiveTVPlugin` ajoutent leurs méthodes au contrat de cycle de vie minimal. Les méthodes ne sont pas imposées aux extensions qui ne déclarent pas ces capacités. `details` et `epg` décrivent ici les métadonnées incluses au catalogue et aux chaînes, sans endpoint supplémentaire.
 
-Les clés d’éléments associent instance et ID fournisseur. Films et séries ne contiennent aucune condition sur un fournisseur. Les sources fictives sont séparées des métadonnées de l’œuvre dans le modèle, sans URL de lecture. Les identifiants canoniques intersources et la déduplication restent à concevoir avant les fournisseurs réels.
+Les clés d’éléments associent instance et ID fournisseur. Films et séries ne contiennent aucune condition sur un fournisseur. Les sources distantes suivent le contrat de lecture normalisé. Le discriminant historique `mock` reste lisible pour compatibilité des anciennes données et des fixtures, sans fournisseur VOD fictif dans le graphe applicatif.
 
 ## Cycle de vie
 
@@ -75,7 +75,7 @@ Les états de navigation, paramètres, favoris et focus restent séparés. Une p
 
 La composition TV utilise un espace de référence de 1280 × 720, ajusté au viewport sans modifier les proportions. Le focus natif utilise les positions réelles des Pressable. Les listes de catalogue sont virtualisées avec `FlatList`. Cette approche doit être mesurée sur les différentes densités TV avant stabilisation.
 
-Le stockage est volontairement limité à la session : aucune persistance SQLite n’est revendiquée. Le passage aux repositories persistants, à Zustand ou à TanStack Query se fera quand leur domaine sera effectivement introduit. Aucun réseau ni secret n’existe dans cette tranche.
+Les favoris du shell restent en session. Les catalogues générés, correspondances de métadonnées et réglages d’extensions ont leur stockage natif. Les accès réseau et credentials suivent les contrats de l’hôte ; aucun secret n’est embarqué dans le dépôt. SkyPlay TV fonctionne hors ligne.
 
 ## Versions et décisions
 

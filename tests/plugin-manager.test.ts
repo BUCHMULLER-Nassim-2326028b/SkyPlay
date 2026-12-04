@@ -1,5 +1,5 @@
 import {PluginManager} from '@skyplay/plugin-manager';
-import {MockPlugin} from '@skyplay/mock-plugin';
+import {FixturePlugin as MockPlugin} from './fixtures/FixturePlugin';
 import {CatalogSchema, ManifestSchema} from '@skyplay/plugin-sdk';
 
 describe('SDK and plugin lifecycle', () => {

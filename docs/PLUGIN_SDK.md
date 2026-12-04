@@ -53,9 +53,9 @@ Le contexte d’initialisation fournit `http.getText(url, signal)`, avec HTTPS, 
 
 Ces garanties sont coopératives : les plugins compilés partagent le processus et peuvent appeler leurs propres API réseau. Le client ne constitue ni une sandbox ni une protection contre les changements de résolution DNS. Le manifeste ne remplace pas l’audit du fournisseur.
 
-Le gestionnaire 0.1 et ses plugins de démonstration restent compatibles. Les écrans actuels utilisent encore ce catalogue 0.1 ; un adaptateur de présentation, les images distantes et un lecteur doivent être raccordés avant d’afficher et lire les données réelles dans la TV.
+Le gestionnaire compilé reste compatible avec le contrat 0.1. Le catalogue applicatif agrège les services installés, leurs images et métadonnées, avec lecture Media3. SkyPlay TV fournit uniquement des chaînes et leur EPG de démonstration.
 
-Le SDK et le gestionnaire sont indépendants de React Native. Pour cette tranche, seuls les plugins TypeScript compilés avec l’application sont acceptés. Aucun installateur, endpoint distant ou format d’exécution dynamique n’est disponible. La compatibilité exige exactement `sdkVersion: '0.1.0'`.
+Le SDK et le gestionnaire compilés sont indépendants de React Native. Leur compatibilité exige exactement `sdkVersion: '0.1.0'`. Les extensions ZIP installables ont leur contrat API 1 et leur runtime natif distinct, décrits dans les ADR dédiés ; les deux voies partagent le processus de l’application.
 
 ## Exemple minimal
 
@@ -93,7 +93,7 @@ export class MyCatalog implements CatalogPlugin {
 }
 ```
 
-Enregistrer cette classe au point de composition, à côté du Mock Plugin :
+Enregistrer cette classe au point de composition, à côté de SkyPlay TV :
 
 ```typescript
 manager.register(new MyCatalog());
@@ -102,13 +102,17 @@ await manager.setEnabled('org.example.catalog.default', true);
 
 Un plugin ne doit importer ni les écrans, ni le store UI, ni le gestionnaire, ni les fixtures d’un autre plugin. Implémenter `LiveTVPlugin` uniquement s’il fournit `getChannels`. Les manifestes et données sont validés lors de l’enregistrement et de chaque lecture ; une méthode requise absente empêche l’enregistrement. Les schémas exportés dans `packages/plugin-sdk/src/index.ts` constituent la référence exécutable.
 
-Les sources de lecture sont exclusivement `{kind: 'mock'}` ici, avec ID, libellé, qualité et langue fictives. Ne pas utiliser ce contrat pour une intégration réelle : le modèle de lecture normalisé arrivera avec le lecteur. Les IDs fournisseur sont locaux au plugin ; l’application leur associe `pluginId`, `instanceId` et `key` après validation.
+Les sources réelles utilisent le contrat distant normalisé et le lecteur Media3. Le discriminant historique `{kind: 'mock'}` reste accepté pour compatibilité, mais aucune VOD fictive n’est enregistrée dans l’application. Les IDs fournisseur sont locaux au plugin ; l’application leur associe `pluginId`, `instanceId` et `key` après validation.
 
 `RequestContext.signal` doit être respecté pour libérer timers, ressources et requêtes. `dispose` doit être idempotent et interrompre les tâches propres au plugin. Le gestionnaire limite les attentes et refuse les réponses après désactivation, mais les plugins compilés ne sont pas une sandbox : ils restent dans le processus de l’application.
 
 ## Tests de contrat
 
-`tests/plugin-manager.test.ts` couvre les manifestes invalides, collisions, capacités manquantes, provenance, désactivation en cours de requête, bascules rapides, fournisseur défaillant, réponses invalides et délai. `MockPlugin` accepte `{latencyMs, fail}` pour simuler latence et erreur sans serveur.
+`tests/plugin-manager.test.ts` couvre les manifestes invalides, collisions, capacités manquantes, provenance, désactivation en cours de requête, bascules rapides, fournisseur défaillant, réponses invalides et délai. `FixturePlugin`, dans `tests/fixtures`, accepte `{latencyMs, fail}` pour simuler latence et erreur sans serveur. Cette classe est exclue du graphe de production.
+
+## Programmes TV
+
+Un `LiveTVPlugin` déclare `live-tv` et fournit `getChannels`. Avec `epg`, chaque chaîne peut fournir `programs: TVProgram[]` : `id`, `title`, `startsAt`, `endsAt` (timestamps en millisecondes), `description?` et `category?`. Les intervalles doivent être positifs, ordonnés et sans chevauchement ; les IDs sont uniques par chaîne, avec 288 programmes maximum. Le SDK valide ces contraintes. Le champ reste optionnel pour les anciens fournisseurs ; le guide peut afficher leur seul intervalle courant `start`/`end`, sans inventer la durée du programme suivant. SkyPlay TV utilise ce contrat public sans dépendance React Native.
 
 ## Extensions de metadonnees
 

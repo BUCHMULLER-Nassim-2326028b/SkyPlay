@@ -1,11 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="320dp" android:height="180dp"
-    android:viewportWidth="320" android:viewportHeight="180">
-    <path android:fillColor="#0B121C" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="#172434" android:pathData="M220,0h100v180h-100z" />
-    <path android:fillColor="#00A4EF" android:pathData="M27,68h44v44h-44z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M43,78L61,90L43,102z" />
-    <path android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFF" android:strokeWidth="2.5"
-      android:pathData="M103,78h-14v12h14v12h-14M113,78v24M129,78l-16,12l16,12M139,78l8,12l8,-12M147,90v12M165,102v-24h14v12h-14M190,78v24h15M215,102l8,-24l8,24M218,94h10M241,78l8,12l8,-12M249,90v12" />
-    <path android:fillColor="#00A4EF" android:pathData="M0,175h320v5h-320z" />
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/skyplay_banner_artwork"
+    android:gravity="fill"
+    android:filter="true" />

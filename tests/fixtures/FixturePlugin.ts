@@ -1,3 +1,4 @@
+// Test-only VOD and TV fixtures. Never imported by application code.
 import type {
   CatalogPlugin,
   LiveTVPlugin,
@@ -196,11 +197,11 @@ const items: Media[] = [
   },
 ];
 
-export class MockPlugin implements CatalogPlugin, LiveTVPlugin {
+export class FixturePlugin implements CatalogPlugin, LiveTVPlugin {
   readonly manifest: PluginManifest = {
     manifestVersion: 1,
     id: 'org.skyplay.mock',
-    name: 'SkyPlay Studio',
+    name: 'Fixture catalogue',
     version: '0.1.0',
     sdkVersion: '0.1.0',
     description:

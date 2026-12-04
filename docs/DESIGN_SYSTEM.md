@@ -2,17 +2,25 @@
 
 `metro-ui` reste indépendant du domaine média.
 
+Le fond général utilise le gris presque noir `#111111`, partagé par le thème React et le fond natif Android au démarrage. Le bandeau système reprend ce gris avec son opacité existante ; les surfaces des tuiles conservent leur contraste.
+
+L’en-tête du hub utilise le logo complet monochrome blanc fourni, à la place du nom composé en texte : image transparente de 116 × 32 unités avec proportions conservées, sans fondu ni cible de focus. Les quatre originaux sont dans `apps/tv/src/assets/branding/` : `skyplay-wordmark-white.png`, `skyplay-wordmark-blue.png` (1320 × 365), `skyplay-mark-white.png` et `skyplay-mark-blue.png` (350 × 365). Le registre `branding` expose ces variantes pour leur réutilisation. Les images sont embarquées et conservées à l’identique, sans suppression de transparence ; les écrans secondaires conservent leur en-tête de navigation existant.
+
+L’icône et la bannière du lanceur utilisent les PNG fournis par Nassim, conservés sans modification dans `apps/tv/android/app/src/main/res/drawable-nodpi/skyplay_icon_artwork.png` (1024 × 1024) et `skyplay_banner_artwork.png` (1920 × 1080). Les ressources bitmap `drawable/skyplay_icon.xml` et `skyplay_banner.xml` référencent ces fichiers avec filtrage lors de la mise à l’échelle. Aucune taille de couche fixe ne gêne leur adaptation aux dimensions demandées par le lanceur. Le manifeste référence ces deux ressources ; les proportions et la composition des images originales sont préservées.
+
 Les sept sons utilisateur sont embarqués sans conversion : Welcome lors de la première apparition animée, Select B sur les déplacements réels au D-pad, Select Xbox One pour valider une tuile, Select A pour boutons et clavier, Page Left/Right pour changer de catégorie et Back pour revenir. Une restauration de focus ou un appui sans déplacement ne joue pas Select B. Un seul flux préchargé joue à la fois, sans file d’attente d’appuis. Les clics Android sont désactivés dans les vues de l’application ; aucun réglage sonore global n’est changé. Les commandes de retour et d’ouverture du panneau excluent le son automatique pour ne pas jouer deux sons. Voir ADR 0017.
 
 La désactivation couvre aussi le module natif `SoundManager` standard de React Native et les conteneurs intermédiaires, pas uniquement les boutons. Les nouvelles vues et les vues recyclées sont traitées après layout ; les touches neutralisent les effets de leur chemin jusqu’à la fenêtre. Cette garde ne coupe pas SoundPool et ne change aucun volume système.
 
 ## Composition
 
-Les panneaux Navigation et Sources partagent `navigation/panelStyles.ts` : largeur 420, marges de 36, titre Jost Light de 34, fermeture transparente et lignes avec repère bleu pour la sélection mémorisée. Les sources s’ouvrent à droite, avec le titre de l’œuvre en contexte puis les noms et leurs informations de qualité/langue sur deux lignes. La fiche privilégie titre, métadonnées textuelles, résumé et actions ; les badges techniques, le surtitre décoratif et le crédit de studio sont supprimés. La nature fictive reste indiquée discrètement dans les métadonnées et le panneau des sources.
+Les panneaux Navigation et Sources partagent `navigation/panelStyles.ts` : largeur 420, marges de 36, titre Jost Light de 34, fermeture transparente et lignes avec repère bleu pour la sélection mémorisée. Les sources s’ouvrent à droite, avec le titre de l’œuvre en contexte puis les noms et leurs informations de qualité/langue sur deux lignes. La fiche privilégie titre, métadonnées textuelles, résumé et actions ; les badges techniques, le surtitre décoratif et le crédit de studio sont supprimés. Les sources proviennent des extensions vidéo ; aucune VOD fictive n’est embarquée.
 
 Le gestionnaire d’extensions sépare « Mes extensions » de « Installer une extension ». La liste installée et la fiche détaillée restent côte à côte : sélection à gauche, état, domaines déclarés et actions à droite. Le dépôt et ses résultats sont isolés dans l’autre onglet ; catalogue et sources forment ensuite des étapes distinctes avec Retour et restauration du focus.
 
-Fond anthracite uni #191919, angles droits et palette Metro centralisée dans le thème. Aucun footer ni fond illustré. La tuile profil est supprimée. L’accueil garde sa composition Xbox One : grande œuvre à découvrir, deux petites œuvres à sa droite, trois cartes dans la colonne extérieure et une grande carte de programme en dessous. Les raccourcis de catégories et de services sont retirés. Voir ADR 0016.
+Fond anthracite uni #111111, angles droits et palette Metro centralisée dans le thème. Aucun footer ni fond illustré. La tuile profil est supprimée. L’accueil garde sa composition Xbox One quand des œuvres sont disponibles ; sans service vidéo, une carte ouvre le guide et une commande permet d’ajouter un service, sans remplir la grille avec des œuvres fictives. Voir ADR 0016 et ADR 0033.
+
+Le guide TV reprend la hiérarchie OneGuide : aperçu et détails au-dessus, chaînes numérotées à gauche, horaires et programmes à droite. Sur 1104 unités, 176 sont réservées aux chaînes et 922 aux trois heures visibles. Les cellules sont proportionnelles à leurs timestamps ; leur focus natif actualise les détails sans remonter la grille. Les commandes précèdent la grille et permettent de déplacer la fenêtre de 90 minutes ou de revenir à Maintenant. La démonstration SkyPlay TV est explicitement signalée et ne prétend pas diffuser de vidéo.
 
 La grille fait 7 colonnes et 3 rangées sur 1104 unités dans le canvas 1280 × 720. Le module carré mesure `(1104 - 6 × 8) / 7`, la gouttière est de 8. La tuile principale occupe 4 × 2 cases, les deux petites cartes 1 × 1, les cartes de droite 2 × 1 et le programme 5 × 1. Les placements couvrent les 21 cellules sans chevauchement ; une donnée absente ne crée ni carte fictive ni doublon pour remplir une case. `createTileGrid` valide les spans. Les groupes du rail et leurs tuiles partagent les mêmes unités natives, sans mise à l’échelle imbriquée.
 
@@ -20,7 +28,7 @@ Jost est embarquée hors ligne : Thin 200 pour les grandes catégories et pages,
 
 Les illustrations originales utilisent un canvas 480 × 270 ajusté en cover. Leur découpage ne coupe pas le cadre de focus. Les icônes partagent un espace 64 × 64. Les titres sont bornés et le catalogue réserve 62 unités à ses bandeaux de texte.
 
-Explorer reprend la composition Metro de la référence : deux accès Services/Catalogue à gauche, grande tuile centrale de reprise de démonstration et deux nouveaux ajouts à droite. `DiscoveryScreen` utilise une grille de six colonnes et deux rangées sur 1104 unités, à gouttière de 8. Le centre occupe 3 × 2 cellules ; chaque ajout 2 × 1. Aucun champ de recherche ni filtre ne remplace cette composition. Le catalogue secondaire propose les collections de genres et Nouveautés ; la recherche est une route distincte. Les pages hors rail restent centrées sur la même largeur de 1104 unités. Voir ADR 0013.
+Explorer reprend la composition Metro de la référence : deux accès Services/Catalogue à gauche, grande tuile centrale de découverte et deux nouveaux ajouts à droite. `DiscoveryScreen` utilise une grille de six colonnes et deux rangées sur 1104 unités, à gouttière de 8. Le centre occupe 3 × 2 cellules ; chaque ajout 2 × 1. Aucun champ de recherche ni filtre ne remplace cette composition. Le catalogue secondaire propose les collections de genres et Nouveautés ; la recherche est une route distincte. Les pages hors rail restent centrées sur la même largeur de 1104 unités. Voir ADR 0013.
 
 ## Sélection
 
@@ -94,7 +102,7 @@ Les animations respectent les réglages système et applicatifs. Le composant de
 
 Les commandes ExoPlayer utilisent des icones vectorielles de 28 dp dans des surfaces de focus de 56 dp, avec 12 dp entre boutons et 18 dp sous la progression. Retour en haut a gauche ; titre et nom du lecteur alignes en haut a droite. Transport centre en bas avec sauts circulaires de 10 secondes ; audio, sous-titres et vitesse a droite. La progression focalisee augmente son epaisseur et affiche un fond bleu discret sans deplacer les commandes ; les noms restent disponibles pour l’accessibilite. Le focus bleu rectangulaire reste natif et silencieux.
 
-Le lecteur impose un fond noir sur sa fenetre, son conteneur, PlayerView et son shutter : les bandes du format source ne dependent pas du mode clair/sombre Android. Le demarrage utilise le fond anthracite #191919 du dashboard, y compris le splash Android 12+.
+Le lecteur impose un fond noir sur sa fenetre, son conteneur, PlayerView et son shutter : les bandes du format source ne dependent pas du mode clair/sombre Android. Le demarrage utilise le fond anthracite #111111 du dashboard, y compris le splash Android 12+.
 
 L’en-tete du dashboard propose uniquement Navigation ; Recherche et Parametres restent dans le volet global. Heure Jost fine de 36 unites et date de 13 unites alignees a droite, sans separateur vertical. Le volet Navigation est ancre a droite et entre depuis ce cote, comme le selecteur de sources.
 
