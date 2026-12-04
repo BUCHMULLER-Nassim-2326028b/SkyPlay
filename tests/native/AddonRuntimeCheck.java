@@ -62,6 +62,11 @@ public final class AddonRuntimeCheck {
       context.evaluateString(scope, source, "example", 1, null);
       Object page = context.evaluateString(scope, "JSON.stringify(addon.catalog({}))", "catalog", 1, null);
       if (args.length > 1) {
+        if (source.contains("catalogBuild:function(args)")) {
+          Object generated = context.evaluateString(scope, "JSON.stringify(addon.catalogBuild({}))", "catalog-build", 1, null);
+          if (!Context.toString(generated).contains("zombie-sagashitemasu")) throw new AssertionError("Invalid generated catalogue page");
+          if (!Context.toBoolean(context.evaluateString(scope, "Object.keys(addon.catalogBuild({})).sort().join(',') === 'items,nextCursor'", "snapshot-contract", 1, null))) throw new AssertionError("Unexpected snapshot fields");
+        }
         if (args.length > 2) {
           Object filters = context.evaluateString(scope, "JSON.stringify(addon.filters({}))", "filters", 1, null);
           if (!Context.toString(filters).contains("Action")) throw new AssertionError("Invalid filters");

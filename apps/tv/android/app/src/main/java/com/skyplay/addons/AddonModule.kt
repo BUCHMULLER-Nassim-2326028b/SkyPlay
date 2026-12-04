@@ -24,15 +24,35 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
       execute(promise) { context.contentResolver.openInputStream(uri)?.use { AddonStore(context).install(it) } ?: error("Read failed") }
     }
   }
-  init { context.addActivityEventListener(listener) }
+  init { context.addActivityEventListener(listener); SystemStatus.attach(context) }
   override fun getName() = "SkyPlayAddons"
   private fun execute(promise: Promise, task: () -> Any?) {
     worker.execute { try { promise.resolve(task()) } catch (_: Exception) { promise.reject("ADDON_ERROR", "Addon operation failed") } }
   }
+  @ReactMethod fun resource(id: String, name: String, promise: Promise) = execute(promise) {
+    require(name.matches(Regex("resources/[a-zA-Z0-9_-]+\\.png")))
+    val store = AddonStore(context); store.manifest(id)
+    val root = store.directory(id).canonicalFile
+    val file = java.io.File(root, name).canonicalFile
+    require(file.path.startsWith(root.path + java.io.File.separator) && file.isFile && file.length() <= 512000)
+    android.net.Uri.fromFile(file).toString()
+  }
+  @ReactMethod fun statusMessages(promise: Promise) = execute(promise) {SystemStatus.list()}
+  @ReactMethod fun localCatalog(id: String, cursor: String?, raw: String, promise: Promise) = execute(promise) {
+    val store = AddonStore(context); require(store.enabled(id) && store.manifest(id).has("catalogueSnapshot")); require(raw.length <= 16000)
+    val snapshots = CatalogueStore(context)
+    if (snapshots.active(id) == null && CatalogueScheduler.isRunning(id)) org.json.JSONObject().put("items", org.json.JSONArray()).put("nextCursor", org.json.JSONObject.NULL).put("pending", true).toString()
+    else snapshots.query(id, cursor, org.json.JSONObject(raw)).toString()
+  }
+  @ReactMethod fun localFilters(id: String, promise: Promise) = execute(promise) {require(AddonStore(context).enabled(id)); CatalogueStore(context).filters(id).toString()}
+  @ReactMethod fun snapshotStatus(id: String, promise: Promise) = execute(promise) {CatalogueScheduler.status(context, id).toString()}
+  @ReactMethod fun ensureSnapshot(id: String, force: Boolean, promise: Promise) = execute(promise) {CatalogueScheduler.schedule(context, id); CatalogueScheduler.ensure(context, id, force); null}
+  @ReactMethod fun settings(id: String, promise: Promise) = execute(promise) {AddonStore(context).settings(id).toString()}
+  @ReactMethod fun saveSettings(id: String, raw: String, promise: Promise) = execute(promise) {val store = AddonStore(context); store.saveSettings(id, raw); if (store.enabled(id) && store.manifest(id).has("catalogueSnapshot")) {CatalogueScheduler.schedule(context, id); CatalogueScheduler.ensure(context, id)}; store.settings(id).toString()}
   @ReactMethod fun list(promise: Promise) = execute(promise) { AddonStore(context).list() }
   @ReactMethod fun cancel() { context.stopService(Intent(context, AddonService::class.java)) }
-  @ReactMethod fun setEnabled(id: String, enabled: Boolean, promise: Promise) = execute(promise) { AddonStore(context).setEnabled(id, enabled); null }
-  @ReactMethod fun remove(id: String, promise: Promise) = execute(promise) { AddonStore(context).remove(id); null }
+  @ReactMethod fun setEnabled(id: String, enabled: Boolean, promise: Promise) = execute(promise) { AddonStore(context).setEnabled(id, enabled); CatalogueScheduler.schedule(context, id); if (enabled && AddonStore(context).manifest(id).has("catalogueSnapshot")) CatalogueScheduler.ensure(context, id); null }
+  @ReactMethod fun remove(id: String, promise: Promise) = execute(promise) { CatalogueScheduler.remove(context, id); AddonStore(context).remove(id); null }
   @ReactMethod fun installDownload(url: String, hash: String, id: String, version: String, promise: Promise) = execute(promise) { AddonStore(context).download(url, hash, id, version) }
   @ReactMethod fun pickPackage(promise: Promise) {
     val activity = context.currentActivity
@@ -60,6 +80,7 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
       val receiver = object : ResultReceiver(main) {
         override fun onReceiveResult(code: Int, data: Bundle?) {
           if (completed) return
+          if (code == 3) {try {SystemStatus.publish(id, org.json.JSONObject(data?.getString("message") ?: "{}"))} catch (_: Exception) {}; return}
           if (code == 2) { main.removeCallbacks(timeout); main.postDelayed(timeout, if (method == "sources") 190000L else if (method == "episodes") 70000L else 30000L); return }
           completed = true; main.removeCallbacks(timeout); cancellations.remove(requestId)
           if (code == 0 && AddonStore(context).enabled(id)) promise.resolve(data?.getString("result"))
@@ -69,7 +90,7 @@ class AddonModule(private val context: ReactApplicationContext) : ReactContextBa
       cancellations[requestId] = { if (!completed) {completed = true; main.removeCallbacks(timeout); promise.reject("ADDON_CANCELLED", "Request cancelled")} }
       try {
         require(arguments.length <= 64000)
-        val intent = Intent(context, AddonService::class.java).putExtra("id", id).putExtra("method", method).putExtra("args", arguments).putExtra("reply", receiver).putExtra("requestId", requestId)
+        val intent = Intent(context, AddonService::class.java).putExtra("id", id).putExtra("method", method).putExtra("args", arguments).putExtra("reply", AddonReply.remote(receiver)).putExtra("requestId", requestId)
         context.startService(intent); main.postDelayed(timeout, 45000)
       } catch (_: Exception) { completed = true; cancellations.remove(requestId); promise.reject("ADDON_ERROR", "Addon unavailable") }
     }

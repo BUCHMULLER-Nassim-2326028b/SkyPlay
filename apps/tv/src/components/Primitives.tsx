@@ -41,6 +41,7 @@ export function Button({
   primary = false,
   style,
   rememberFocus = true,
+  focusRef,
 }: {
   id: string;
   title: string;
@@ -48,10 +49,12 @@ export function Button({
   primary?: boolean;
   style?: StyleProp<ViewStyle>;
   rememberFocus?: boolean;
+  focusRef?: React.RefObject<View | null>;
 }) {
   return (
     <MetroTile
       id={id}
+      focusRef={focusRef}
       variant="control"
       rememberFocus={rememberFocus}
       registerFocus

@@ -230,7 +230,7 @@ export function CatalogHubScreen({
             )
             .slice(0, 2);
           return (
-            <ArtworkScope value={page === active}><View style={styles.mediaPage}>
+            <ArtworkScope value={page === active ? true : Math.abs(CATALOG_PAGES.indexOf(page) - CATALOG_PAGES.indexOf(active)) === 1 ? 'preview' : false}><View style={styles.mediaPage}>
               <Copy style={styles.heading}>{fr.catalogFeatured}</Copy>
               <View style={styles.mediaRow}>
                 <View style={styles.commands}>

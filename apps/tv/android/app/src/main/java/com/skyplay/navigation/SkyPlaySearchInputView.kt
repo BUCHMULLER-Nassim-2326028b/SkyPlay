@@ -39,7 +39,20 @@ class SkyPlaySearchInputView(private val reactContext: ThemedReactContext) : Rea
 
   private fun receive(event: KeyEvent): Boolean {
     if (event.action == KeyEvent.ACTION_UP) return captured.remove(event.keyCode)
-    if (!inputEnabled || !isShown || event.action != KeyEvent.ACTION_DOWN || event.isCtrlPressed || event.isMetaPressed) return false
+    if (!inputEnabled || !isShown || event.action != KeyEvent.ACTION_DOWN) return false
+    val paste = ((event.isCtrlPressed || event.isMetaPressed) && event.keyCode == KeyEvent.KEYCODE_V) ||
+      (event.isShiftPressed && event.keyCode == KeyEvent.KEYCODE_INSERT) || event.keyCode == KeyEvent.KEYCODE_PASTE
+    if (paste) {
+      if (event.repeatCount == 0) {
+        val clipboard = reactContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = clipboard.primaryClip
+        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString()?.trim() else null
+        if (!text.isNullOrEmpty() && text.length <= 2048) {accent = 0; emit("paste", text)}
+      }
+      captured.add(event.keyCode)
+      return true
+    }
+    if (event.isCtrlPressed || event.isMetaPressed) return false
     if (event.keyCode == KeyEvent.KEYCODE_DEL || event.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) {
       if (accent != 0) accent = 0 else emit("backspace")
       captured.add(event.keyCode)

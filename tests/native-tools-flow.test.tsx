@@ -41,8 +41,8 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
     const restore = jest.spyOn(pageScope.props.navigatorRef.current, 'request');
     // Eligibility is owned by NativeTools.addFocusables; JS must not undo the
     // actual native selection because its own last zone is still "content".
-    expect(rootScope().props.acceptFocus('header-search')).toBe(true);
-    await act(async () => button('header-search').props.onFocus());
+    expect(rootScope().props.acceptFocus('header-menu')).toBe(true);
+    await act(async () => button('header-menu').props.onFocus());
     expect(restore).not.toHaveBeenCalled();
     expect(pageScope.props.memory.current.home).toBe('hero');
     await act(async () => button('header-menu').props.onFocus());
@@ -51,13 +51,14 @@ test('native tools accept rapid focus without a JS bar round trip and suspend un
       tree!.root.findAll((node) => node.props.testID === 'header-tools')[0]!;
     expect(tools().props.navigationEnabled).toBe(false);
     expect(button('header-menu').props.focusable).toBe(false);
-    expect(button('header-search').props.focusable).toBe(false);
-    expect(button('header-settings').props.focusable).toBe(false);
+    expect(button('header-menu').props.focusable).toBe(false);
+    expect(button('header-settings')).toBeUndefined();
     await act(async () => button('navigation-close').props.onPress());
     expect(tools().props.navigationEnabled).toBe(true);
     expect(rootScope().props.acceptFocus('header-menu')).toBe(true);
     expect(pageScope.props.memory.current.home).toBe('hero');
-    await act(async () => button('header-settings').props.onPress());
+    await act(async () => button('header-menu').props.onPress());
+    await act(async () => button('global-nav-settings').props.onPress());
     expect(button('settings-motion')).toBeDefined();
     expect(tree!.root.findAllByType(HubPanorama)).toHaveLength(0);
   } finally {

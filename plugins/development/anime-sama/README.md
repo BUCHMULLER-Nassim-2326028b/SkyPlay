@@ -1,5 +1,15 @@
 # Anime-Sama pour le SDK SkyPlay 0.2
 
+## 0.7.0 — catalogue enregistré
+
+Le paquet installable annonce un catalogue généré : Anime, Film et Autres (optionnel), avec fusion des œuvres communes, exclusion de Scans/Webtoon et langues des cartes. SkyPlay construit une nouvelle génération dans `catalogues.db`, conserve l’ancienne pendant ce travail et ne publie qu’après la dernière page validée. La recherche et les listes ne scrapent plus le site. Les fiches, versions, épisodes et lecteurs restent résolus en direct.
+
+La fréquence se règle dans la fiche de l’extension existante : manuel, 6 h, 12 h, 24 h par défaut ou une semaine. Une commande permet de lancer une actualisation. Les messages du SDK indiquent préparation, nombre de titres, réussite ou échec. Android peut retarder la tâche périodique ; une interruption conserve le curseur de reprise.
+
+Le catalogue enregistre les informations des cartes, pas un appel de détail par titre ni les images binaires. Il annonce seulement les tris Ajouts et A à Z : les cartes ne donnent pas les notes ou dates nécessaires aux autres tris. Les genres et images TMDB restent enrichis à la demande avec leur cache indépendant.
+
+Reconstruire l’application, puis réimporter et activer `artifacts/addons/anime-sama.zip`. Génération : `node scripts/build-anime-addon.cjs` puis `python scripts/package_addon.py artifacts/addons/anime-sama artifacts/addons/anime-sama.zip`. Les descriptions historiques ci-dessous concernent la voie réseau des anciennes versions.
+
 ## Correctifs 0.3.0 — 3 décembre 2026
 
 Les types sont extraits du texte des badges, car le site réutilise `as-badge-anime` pour Film. Les œuvres mixtes conservent leurs deux types. Les genres du site restent dans le service ; le catalogue général reçoit Anime. Les sections Anime/Film déclarées par le site et leurs chemins complets remplacent les suppositions de saison. Le premier lecteur pris en charge est retourné avec son Referer ; les scripts publicitaires compressés ne masquent plus un HLS déjà présent dans la page. Réimporter le ZIP et le réactiver pour bénéficier des nouveaux champs de manifeste.
@@ -50,3 +60,7 @@ Les tests hors ligne utilisent des fragments synthétiques couvrant filtrage, pa
 ## Référence et licence
 
 Projet de référence : [TMCooper/AnimeSamaApi](https://github.com/TMCooper/AnimeSamaApi), GPL-3.0. Ce fournisseur est une implémentation TypeScript adaptée au HTML observé du domaine `.to`, et non un processus Flask embarqué. Le texte GPL est conservé dans `LICENSE`. Les métadonnées et images distantes appartiennent à leurs titulaires respectifs.
+
+## Reglages 0.6.0
+
+Le paquet declare Inclure Autres (actif par defaut). Le runtime utilise la valeur fournie par le SDK pour construire les types de la pagination. Les choix de metadonnees figurent dans Organisation du catalogue de la fiche du service et sont geres par SkyPlay, sans dependance du plugin a TMDB.

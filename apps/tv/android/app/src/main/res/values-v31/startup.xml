@@ -1,0 +1,6 @@
+<resources>
+    <style name="AppTheme" parent="SkyPlayBaseTheme">
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+        <item name="android:windowSplashScreenBackground">@color/skyplay_background</item>
+    </style>
+</resources>

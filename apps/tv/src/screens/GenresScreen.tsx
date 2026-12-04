@@ -1,3 +1,4 @@
+import {useMetadataSettings} from '../metadata/hooks';
 import React, { useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { CatalogItem } from '@skyplay/plugin-sdk';
@@ -27,6 +28,7 @@ export function GenresScreen({
   serviceId?: string;
   serviceName?: string;
 }) {
+  const metadata = useMetadataSettings();
   const remote = useCatalogFilters(serviceId);
   const genres = useMemo(() => {
     const local = genreCollections(serviceId ? items.filter(item => item.instanceId === serviceId) : items, type);
@@ -39,6 +41,7 @@ export function GenresScreen({
       <Copy style={styles.title}>
         {serviceName ?? fr.genres} · {serviceName ? fr.genres : type === 'movies' ? fr.movies : fr.seriesPlural}
       </Copy>
+      {metadata.enabled && metadata.configured && metadata.genres && <Copy style={{fontSize: 15, marginBottom: 12, color: theme.colors.dim}}>{fr.metadataCatalogNotice}</Copy>}
       {genres.length ? (
         <ScrollView
           focusable={false}

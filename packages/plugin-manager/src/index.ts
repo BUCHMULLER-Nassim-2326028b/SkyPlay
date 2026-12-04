@@ -217,3 +217,7 @@ export class PluginManager {
     );
   }
 }
+
+export * from './metadata';
+
+export * from './status';

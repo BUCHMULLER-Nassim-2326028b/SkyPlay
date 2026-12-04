@@ -1,3 +1,4 @@
+import {AddonPreferencesPanel} from '../components/AddonPreferencesPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { theme } from '@skyplay/metro-ui';
@@ -28,6 +29,10 @@ export function AddonsScreen({
   restoreFocus: (id: string) => void;
   onOpenCatalog: (id: string) => void;
 }) {
+  const [preferences, setPreferences] = useState<string>();
+  const preferencesRef = useRef<View>(null);
+  const restorePreferences = useRef(false);
+  useEffect(() => {if (!preferences && restorePreferences.current) {restorePreferences.current = false; const timer = setTimeout(() => preferencesRef.current?.requestTVFocus?.(), 0); return () => clearTimeout(timer);}}, [preferences]);
   const [installed, setInstalled] = useState<InstalledAddon[]>([]);
   const [selected, setSelected] = useState<string>();
   const [tab, setTab] = useState('installed');
@@ -147,11 +152,11 @@ export function AddonsScreen({
               }`,
             }))}
             selected={current?.id}
-            select={setSelected}
+            select={value => {setPreferences(undefined); setSelected(value);}}
             empty={fr.addonEmpty}
           />
           <View style={management.detail} testID="addon-details">
-            {current ? (
+            {current && preferences === current.id ? <AddonPreferencesPanel key={current.id} addon={current} close={() => {restorePreferences.current = true; setPreferences(undefined);}} /> : current ? (
               <>
                 <Copy lines={1} style={management.detailTitle}>
                   {current.name}
@@ -162,6 +167,7 @@ export function AddonsScreen({
                   current.enabled ? fr.enabled : fr.disabled
                 }`}</Copy>
                 <View style={management.actions} testID="addon-primary-actions">
+                  <Button id="addon-configure" focusRef={preferencesRef} title={fr.settings} onPress={() => setPreferences(current.id)} />
                   <Button
                     id="addon-toggle"
                     primary={!current.enabled}

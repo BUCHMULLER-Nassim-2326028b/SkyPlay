@@ -27,11 +27,12 @@ export function searchCatalog(
   query: string,
   mediaType: MediaFilter,
 ) {
-  return exploreCatalog(items, { query, mediaType, genre: fr.all }).sort(
-    (a, b) =>
-      a.title.localeCompare(b.title, 'fr', {
-        sensitivity: 'base',
-        numeric: true,
-      }) || a.key.localeCompare(b.key),
-  );
+  return exploreCatalog(items, { query, mediaType, genre: fr.all }).sort(compareCatalogTitles);
 }
+const collator = new Intl.Collator('fr', {sensitivity: 'base', numeric: true});
+export const compareCatalogTitles = (a: CatalogItem, b: CatalogItem) => collator.compare(a.title, b.title) || collator.compare(a.key, b.key);
+/** Match the local SQLite title order so later pages cannot jump before earlier ones. */
+export const compareCatalogOrder = (a: CatalogItem, b: CatalogItem) => {
+  const left = normalizeSearch(a.title); const right = normalizeSearch(b.title);
+  return left < right ? -1 : left > right ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+};

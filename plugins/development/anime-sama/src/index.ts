@@ -78,7 +78,7 @@ export function parseCatalog(
       ),
     ].map((match) => text(match[1]!).toLowerCase());
     const mediaTypes: Array<'movie' | 'series'> = [];
-    if (badges.includes('anime')) mediaTypes.push('series');
+    if (badges.includes('anime') || badges.includes('autres')) mediaTypes.push('series');
     if (badges.includes('film')) mediaTypes.push('movie');
     if (!mediaTypes.length) continue;
     if (preferredType && !mediaTypes.includes(preferredType)) continue;
@@ -89,13 +89,16 @@ export function parseCatalog(
     const item = RemoteMediaSchema.parse({
       id,
       title: attr(card, 'data-nom'),
-      type: preferredType ?? (badges.includes('anime') ? 'series' : 'movie'),
+      type: preferredType ?? (mediaTypes.includes('series') ? 'series' : 'movie'),
       mediaTypes,
-      genres: ['Anime'],
+      sourceTypes: badges.filter(value => ['anime', 'film', 'autres'].includes(value)).map(value => value === 'anime' ? 'Anime' : value === 'film' ? 'Film' : 'Autres'),
+      languages: [...new Set([...card.matchAll(/<img\b[^>]*\balt=["'](VOSTFR|VF|VA)["']/gi)].map(match => match[1]!.toUpperCase()))],
+      genres: badges.includes('anime') ? ['Anime'] : [],
       ...(poster.success ? {posterUrl: poster.data} : {}),
     });
     items.set(id, item);
   }
+  if (payload.total > 0 && !items.size && !preferredType) throw new Error('Catalogue markup unavailable');
   return RemoteCatalogPageSchema.parse({
     items: [...items.values()],
     nextCursor: page * 48 < payload.total ? String(page + 1) : null,
@@ -168,12 +171,14 @@ export class AnimeSamaPlugin implements RemoteProvider {
     domains: ['anime-sama.to', ...PLAYER_DOMAINS],
   };
   private http?: ProviderHttp;
+  private includeOthers = true;
   private known = new Map<string, RemoteMedia>();
   async initialize(
     context: PluginContext & {http: ProviderHttp; signal: AbortSignal},
   ) {
     if (context.signal.aborted) throw new Error('Request aborted');
     this.http = context.http;
+    this.includeOthers = context.settings?.get('include_others') !== false;
   }
   async dispose() {
     this.http = undefined;
@@ -188,15 +193,25 @@ export class AnimeSamaPlugin implements RemoteProvider {
     cursor?: string,
     query: CatalogQuery = {},
   ) {
-    const page = pageNumber(cursor);
-    return this.remember(
-      parseCatalog(
-        await this.read(cataloguePath(page, query), context),
-        page,
-        query.mediaType,
-      ),
-    );
+    const types = [...new Set(query.mediaType === 'movie' ? ['Film'] : query.mediaType === 'series' ? ['Anime', 'Autres'] : query.types?.filter(type => ['Anime', 'Film', 'Autres'].includes(type)) ?? ['Anime', 'Film', 'Autres'])];
+    if (!this.includeOthers) {const index = types.indexOf('Autres'); if (index >= 0) types.splice(index, 1);}
+    if (!types.length) return {items: [], nextCursor: null};
+    let index = 0;
+    let pages = types.map(() => 1);
+    if (cursor?.startsWith('u1:')) {
+      const match = /^u1:([0-2]):([0-9,]+)$/.exec(cursor);
+      if (!match) throw new Error('Invalid union cursor');
+      index = Number(match[1]); pages = match[2]!.split(',').map(Number);
+      if (pages.length !== types.length || index >= types.length || pages.some(value => !Number.isSafeInteger(value) || value < 0 || value > 9999) || !pages[index]) throw new Error('Invalid union cursor');
+    } else if (cursor) pages[0] = pageNumber(cursor);
+    const page = pages[index]!;
+    const result = parseCatalog(await this.read(cataloguePath(page, {...query, mediaType: undefined, types: [types[index]!]}), context), page, query.mediaType);
+    pages[index] = result.nextCursor ? page + 1 : 0;
+    let next = -1;
+    for (let step = 1; step <= types.length; step++) {const candidate = (index + step) % types.length; if (pages[candidate]) {next = candidate; break;}}
+    return this.remember({...result, nextCursor: next < 0 ? null : `u1:${next}:${pages.join(',')}`});
   }
+
   async getFilters(context: RequestContext) {
     return parseFilters(await this.read('/catalogue/', context));
   }
@@ -276,7 +291,7 @@ export class AnimeSamaPlugin implements RemoteProvider {
       ...(this.known.get(id)?.posterUrl
         ? {posterUrl: this.known.get(id)!.posterUrl}
         : {}),
-      genres: ['Anime'],
+      genres: this.known.get(id)?.genres ?? [],
       mediaTypes: [
         ...new Set(parseSections(html).map((section) => section.type)),
       ].length

@@ -1,5 +1,6 @@
+import {useMetadataItems} from '../metadata/hooks';
 import {mediaMetadata} from '../components/mediaMetadata';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -112,7 +113,9 @@ export function DetailsScreen({
   onRestoreFocus?: (id: string) => void;
   backHandlerRef?: React.MutableRefObject<(() => boolean) | null>;
 }) {
-  const [item, setItem] = useState(initialItem);
+  const [sourceItem, setItem] = useState(initialItem);
+  const metadataItems = useMemo(() => [sourceItem], [sourceItem]);
+  const item = useMetadataItems(metadataItems)[0]!;
   const [remoteBusy, setRemoteBusy] = useState(false);
   const [resolving, setResolving] = useState(false);
   const resolution = useRef<AbortController | null>(null);
@@ -396,25 +399,9 @@ export function DetailsScreen({
   const episodesBody = (
     <View testID="detail-episodes-view" style={styles.episodesRoot}>
       <View style={styles.episodesHeader}>
-        <MetroTile
-          id="episodes-back"
-          variant="control"
-          sound={false}
-          label={fr.backToDetails}
-          onPress={() => {
-            playInterfaceSound('back');
-            closeEpisodes();
-          }}
-          style={styles.episodesBackButton}
-        >
-          <View style={styles.episodesBackInner}>
-            <MetroIcon name="back" size={18} />
-            <Copy style={styles.episodesBackLabel}>{fr.backToDetails}</Copy>
-          </View>
-        </MetroTile>
         <View style={styles.episodesHeading}>
           <Copy lines={1} style={styles.episodesTitle}>
-            {item.title} / {episodeInfo?.seasons?.find(season => season.id === chosenSeason)?.title ?? fr.seasonLabel(activeEpisode?.season ?? 1)}
+            {item.title}
           </Copy>
           <Copy style={styles.episodesCount}>
             {episodesLoading ? fr.episodesLoading : fr.episodeCount(episodeInfo?.total ?? episodes.length)}

@@ -1,6 +1,6 @@
 # SkyPlay
 
-Catalogue vidéo : les extensions actives alimentent les nouveautés communes avec une première page par source. La recherche et les collections chargent la suite au parcours, et une carte Services ouvre son catalogue propre. Le plugin autonome Anime-Sama 0.2.0 porte le catalogue et les filtres de BetterAnimeSamaApi. Voir [la décision de pagination](docs/adr/0024-paged-service-catalogues.md) et [le guide du plugin](plugins/development/anime-sama/README.md).
+Le plugin installable Anime-Sama 0.7.0 génère un catalogue local avec actualisation configurable et publication atomique ; recherche et listes le consultent sans scraper le site. Les liens restent résolus en direct. Un bandeau de messages système est exposé par le SDK. Voir [ADR 0031](docs/adr/0031-generated-catalogues-and-system-status.md) et [le guide du plugin](plugins/development/anime-sama/README.md).
 
 **One place. All your entertainment.** Une application Android TV / Google TV indépendante, locale et extensible, inspirée du langage visuel Metro.
 

@@ -3,8 +3,8 @@ import type { CatalogSnapshot, PluginManager } from '@skyplay/plugin-manager';
 import {useInstalledCatalog} from '../addons/useInstalledCatalog';
 
 const empty: CatalogSnapshot = { items: [], channels: [], failed: [] };
-export function useCatalog(manager: PluginManager) {
-  const installed = useInstalledCatalog();
+export function useCatalog(manager: PluginManager, enrich = true) {
+  const installed = useInstalledCatalog(enrich);
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState(empty);
   const [loading, setLoading] = useState(true);

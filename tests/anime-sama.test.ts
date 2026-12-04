@@ -1,3 +1,4 @@
+import {cataloguePath} from '../plugins/development/anime-sama/src/catalogue';
 import {
   AnimeSamaPlugin,
   parseCatalog,
@@ -165,3 +166,44 @@ if (process.env.SKYPLAY_ANIME_SMOKE === '1') {
     expect(search.items.some((item) => /naruto/i.test(item.title))).toBe(true);
   });
 }
+
+
+test('video discovery includes Autres and excludes scans/webtoons without labelling cartoons as anime', () => {
+  const query = new URLSearchParams(cataloguePath(1).split('?')[1]);
+  expect(query.getAll('type[]')).toEqual(['Anime']);
+  expect(new URLSearchParams(cataloguePath(1, {mediaType: 'series'}).split('?')[1]).getAll('type[]')).toEqual(['Anime']);
+  const videoCard = (name: string, badge: string) => `<div class="as-carte-oeuvre" data-url="/catalogue/${name}/" data-nom="${name}"><span class="as-badge">${badge}</span></div>`;
+  const page = parseCatalog(JSON.stringify({liste: videoCard('cartoon', 'Autres') + videoCard('scan', 'Scans') + videoCard('webtoon', 'Webtoon'), total: 3}), 1);
+  expect(page.items.map(item => item.id)).toEqual(['cartoon']);
+  expect(page.items[0]).toMatchObject({type: 'series', genres: []});
+});
+
+
+test('series paginate Anime and Autres separately because the site intersects type checkboxes', async () => {
+  const plugin = new AnimeSamaPlugin();
+  const getText = jest.fn(async (url: string) => {
+    const types = new URL(url).searchParams.getAll('type[]');
+    expect(types).toHaveLength(1);
+    const name = types[0] === 'Autres' ? 'cartoon' : 'anime';
+    return JSON.stringify({total: 1, liste: `<div class="as-carte-oeuvre" data-url="/catalogue/${name}/" data-nom="${name}"><span class="as-badge">${types[0]}</span></div>`});
+  });
+  const context = {signal: new AbortController().signal, locale: 'fr' as const};
+  await plugin.initialize({...context, instanceId: 'test', http: {getText}});
+  const first = await plugin.getCatalogPage(context, undefined, {mediaType: 'series'});
+  expect(first.items.map(item => item.id)).toEqual(['anime']);
+  expect(first.nextCursor).not.toBeNull();
+  const second = await plugin.getCatalogPage(context, first.nextCursor!, {mediaType: 'series'});
+  expect(second.items.map(item => item.id)).toEqual(['cartoon']);
+  expect(second.nextCursor).toBeNull();
+});
+
+
+test('the installed provider can disable Autres with its declared setting', async () => {
+  const plugin = new AnimeSamaPlugin();
+  const context = {signal: new AbortController().signal, locale: 'fr' as const};
+  const getText = jest.fn(async (_url: string) => JSON.stringify({total: 0, liste: ''}));
+  await plugin.initialize({...context, instanceId: 'test', settings: {get: () => false}, http: {getText}});
+  const result = await plugin.getCatalogPage(context, undefined, {mediaType: 'series'});
+  expect(result.nextCursor).toBeNull();
+  expect(new URL(getText.mock.calls[0]![0]).searchParams.getAll('type[]')).toEqual(['Anime']);
+});

@@ -40,8 +40,8 @@ export function GlobalNavigation({
         onPress={close}
         style={styles.backdrop}
       />
-      <View style={styles.panel}>
-        <Panorama direction={-1}>
+      <View style={[styles.panel, {alignSelf: 'flex-end'}]}>
+        <Panorama direction={1}>
           <FocusScope
             memory={memory}
             group="global-navigation"

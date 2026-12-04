@@ -1,0 +1,81 @@
+{
+  "id": "org.skyplay.tmdb",
+  "apiVersion": 1,
+  "name": "TMDB",
+  "version": "0.2.1",
+  "license": "MIT",
+  "category": "metadata",
+  "domains": [
+    "api.themoviedb.org"
+  ],
+  "credentials": {
+    "type": "bearer",
+    "domain": "api.themoviedb.org"
+  },
+  "dependencies": [],
+  "attribution": {
+    "text": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+    "website": "https://www.themoviedb.org",
+    "logo": "resources/tmdb-logo.png"
+  },
+  "settings": [
+    {
+      "id": "connection",
+      "title": "Connexion TMDB",
+      "fields": [
+        {
+          "id": "token",
+          "type": "credential",
+          "label": "Jeton de lecture TMDB",
+          "description": "API Read Access Token disponible dans les paramètres API de votre compte themoviedb.org. Ce n’est pas la clé API v3."
+        }
+      ]
+    },
+    {
+      "id": "presentation",
+      "title": "Informations et images",
+      "fields": [
+        {
+          "id": "language",
+          "type": "select",
+          "label": "Langue des informations",
+          "default": "fr-FR",
+          "options": [
+            {
+              "value": "fr-FR",
+              "label": "Français"
+            },
+            {
+              "value": "en-US",
+              "label": "English"
+            },
+            {
+              "value": "ja-JP",
+              "label": "日本語"
+            }
+          ]
+        },
+        {
+          "id": "image_size",
+          "type": "select",
+          "label": "Définition des affiches",
+          "default": "w500",
+          "options": [
+            {
+              "value": "w342",
+              "label": "Légère (342 px)"
+            },
+            {
+              "value": "w500",
+              "label": "Standard (500 px)"
+            },
+            {
+              "value": "w780",
+              "label": "Haute (780 px)"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

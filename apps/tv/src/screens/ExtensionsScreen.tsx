@@ -1,3 +1,4 @@
+import {AddonPreferencesPanel} from '../components/AddonPreferencesPanel';
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { InstalledAddon, PluginManifest } from '@skyplay/plugin-sdk';
@@ -58,6 +59,10 @@ export function ExtensionsScreen({
   initialId?: string;
   openAddons?: () => void;
 }) {
+  const [preferences, setPreferences] = useState<string>();
+  const preferencesRef = useRef<View>(null);
+  const restorePreferences = useRef(false);
+  useEffect(() => {if (!preferences && restorePreferences.current) {restorePreferences.current = false; const timer = setTimeout(() => preferencesRef.current?.requestTVFocus?.(), 0); return () => clearTimeout(timer);}}, [preferences]);
   const [tab, setTab] = useState(initialTab);
   const [selected, setSelected] = useState(
     (() => {
@@ -190,11 +195,11 @@ export function ExtensionsScreen({
                 : fr.builtIn,
           }))}
           selected={current?.key}
-          select={setSelected}
+          select={value => {setPreferences(undefined); setSelected(value);}}
           empty={fr.noAvailableServices}
         />
         <View style={management.detail} testID="service-details">
-          {current ? (
+          {current?.kind === 'addon' && preferences === current.addon.id ? <AddonPreferencesPanel key={current.addon.id} addon={current.addon} close={() => {restorePreferences.current = true; setPreferences(undefined);}} /> : current ? (
             <>
               <Copy lines={1} style={management.detailTitle}>
                 {name}
@@ -210,6 +215,7 @@ export function ExtensionsScreen({
                   : current.manifest.license}
               </Copy>
               <View style={management.actions} testID="service-primary-actions">
+                {current.kind === 'addon' && <Button id={`configure-addon-${current.addon.id}`} focusRef={preferencesRef} title={fr.settings} onPress={() => setPreferences(current.addon.id)} />}
                 {current.kind === 'addon' ? (
                   <>
                     <Button

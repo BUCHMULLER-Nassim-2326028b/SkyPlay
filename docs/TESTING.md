@@ -1,5 +1,60 @@
 # Validation réellement exécutée
 
+## Liste à vide et défilement progressif — 4 décembre 2026
+
+TypeScript, lint, **28 suites / 143 tests** et le bundle Android passent. Les nouveaux cas vérifient l’admission de quatre métadonnées sur une liste de 700 œuvres, la priorité aux œuvres visibles après défilement, l’absence d’annulation quand une page est ajoutée hors de cette fenêtre, et la stabilité des références des cartes éloignées. Les résultats restent à leur place après traduction et une correspondance fournie sur un alias n’est pas supprimée par un second filtre sur le titre affiché. La suite est demandée avant la dernière rangée.
+
+Une recherche locale vide parcourt les **1 708 titres simulés en 36 pages**, sans appel au runtime réseau et avec une seule vérification de planification. Les présentations restent séparées de ces pages et le préchargement n’épuise pas le catalogue automatiquement. Les tests existants de focus, navigation, squelettes et cache continuent de passer.
+
+Aucun changement Kotlin, APK ou ZIP du plugin pour cette optimisation. Aucune mesure de fluidité sur TV physique ni nouveau profilage sur l’AVD n’est revendiqué. Voir [ADR 0032](adr/0032-viewport-catalogue-presentation.md).
+
+## Boucle du catalogue : migration, IPC et reprise — 3 décembre 2026
+
+Les logs de l’AVD ont révélé deux problèmes successifs : une base v1 sans colonne `facets`, puis un crash `ClassNotFoundException: CatalogueScheduler$invoke$receiver$1` lors de la désérialisation du callback envoyé par Messenger. Le service mort était assimilé à une suspension, et la notification de fin provoquait une nouvelle demande de construction.
+
+Le correctif ajoute la migration SQLite v2 sans effacement, un `ResultReceiver` plateforme reparcellisé avant envoi, le classloader explicite côté service et une distinction entre déconnexion inattendue et annulation. Après une erreur, la même signature ne redémarre plus à chaque lecture : elle attend une demande explicite, une autre configuration ou la prochaine tâche périodique. Les étapes, compteurs de pages et erreurs persistantes sont exposés par le SDK ; l’écran remplace le spinner par une erreur et un bouton Réessayer.
+
+Vérifications réellement exécutées : `npm run typecheck`, `npm run lint`, **28 suites / 140 tests**, bundle Android et compilation des APK debug et d’instrumentation x86_64. Le test SQLite couvre maintenant les deux variantes v1, avec et sans facettes, en conservant la génération existante.
+
+L’instrumentation `CatalogueRegressionInstrumentation` passe sur `emulator-5554` : véritable aller-retour Binder, ouverture du schéma v2 et fournisseur local volontairement en échec qui reste arrêté après cinq demandes de lecture. Ce test n’effectue aucune requête réseau. Les APK ont été installés avec `adb install -r`, sans effacement des données. L’application a ensuite été rouverte.
+
+La génération réelle d’Anime-Sama s’est terminée sur cet AVD : **38 pages traitées, 1 708 titres enregistrés, phase complete, une génération active, aucun code d’erreur**. Les compteurs et la publication ont été lus dans une copie locale de sa base. Aucune capture d’écran ni nouveau test de lecture vidéo effectué. La planification périodique et le comportement sur TV physique restent à vérifier.
+
+Pour rejouer le test natif :
+
+```powershell
+# Depuis apps/tv/android, avec JDK 17
+.\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest -PreactNativeArchitectures=x86_64
+
+# Depuis la racine, sur l’AVD de test
+adb -s emulator-5554 install -r apps/tv/android/app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5554 install -r -t apps/tv/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s emulator-5554 shell am instrument -w com.skyplay.test/com.skyplay.addons.CatalogueRegressionInstrumentation
+```
+
+
+## Catalogues générés et statut SDK — 3 décembre 2026
+
+`npm run typecheck`, `npm run lint`, les **27 suites / 139 tests**, `npm run bundle:android` et `:app:compileDebugKotlin` passent. La recherche, les filtres et les curseurs d’une extension avec `catalogueSnapshot` passent par le stockage local ; les tests vérifient que les épisodes et sources gardent le runtime réseau. Une attente initiale ne devient pas une fausse page suivante, ne se répète pas à chaque pagination et ne bloque pas les autres services. Les réponses annulées restent rejetées et les cartes déjà présentes restent affichées jusqu’au premier lot de remplacement.
+
+Le contrôle Python SQLite utilise le schéma et l’instruction de publication de production : l’ancienne génération reste lisible par une autre connexion avant commit et après rollback, puis le pointeur bascule au commit. Ce contrôle s’exécute dans la suite Jest et nécessite Python, déjà utilisé pour les paquets. Il valide SQLite sur machine, pas le cycle de vie Android.
+
+Le ZIP Anime-Sama **0.7.0** est généré dans `artifacts/addons/anime-sama.zip` et `artifacts/anime-sama-0.7.0.zip`. Son point d’entrée `catalogBuild` passe aussi le test JVM avec le véritable Rhino embarqué, sur les réponses locales ; le test vérifie les champs de page ainsi que les parcours VF/VOSTFR et sources préexistants. Aucun parcours complet du site n’a été lancé.
+
+Les tests du canal SDK couvrent validation, regroupement des progressions, priorité des erreurs, rejet des événements périmés et expiration. La fréquence configurable, la reprise après destruction du processus, les tâches périodiques Android et le défilement visuel du bandeau doivent encore être vérifiés sur TV réelle. Aucun APK produit, installation ou aperçu lancé. Une reconstruction de l’application et une réimportation/activation du ZIP sont nécessaires. Voir [ADR 0031](adr/0031-generated-catalogues-and-system-status.md).
+
+
+## Metadonnees installables et saisie TV - 3 decembre 2026
+
+Typecheck, lint, 21 suites / 116 tests et compilation Kotlin passent. Le ZIP TMDB passe aussi le test JVM Rhino avec reponses simulees. Les tests couvrent les politiques par service, le cache positif/negatif, l'annulation, les homonymes, un autre fournisseur que TMDB, ainsi que la saisie TV respectant la casse. Le test de connexion contourne maintenant le cache et distingue HTTP 401/403 et timeout. Le dialogue Android de saisie est supprime au profit du clavier SkyPlay ; le stockage reste chiffre en natif.
+
+Aucune connexion authentifiee reelle ni navigation physique sur TV n'est validee ici. La cause du refus signale avec le jeton utilisateur n'est pas encore reproduite. Un APK reconstruit est necessaire pour setCredential et les diagnostics ; aucun APK produit ou installe.
+
+
+## En-tete et navigation globale — 3 decembre 2026
+
+L’en-tete ne conserve que Navigation et l’horloge ; les parcours de recherche et parametres passent par le volet global. Les tests de focus et de retour sont adaptes a cette entree unique. Le volet est ancre a droite avec entree depuis la droite. Verification physique sur TV encore necessaire ; aucun APK produit ni installe.
+
 ## Attente des lecteurs et charge TV — 3 décembre 2026
 
 TypeScript, lint, les **18 suites / 103 tests**, le bundle Android et la compilation `:app:compileDebugKotlin` passent. Les cinq nouveaux cas couvrent la mutualisation des demandes, l'invalidation après activation, l'admission bornée des images, l'absence d'image dans un groupe masqué, et deux issues d'une résolution simulée de trente secondes : ouverture du lecteur ou annulation avec rejet du résultat tardif. Le test d'ouverture vérifie aussi que le champ UI `kind` n'est pas transmis au contrat Media3.
@@ -317,3 +372,29 @@ Après configuration du JDK 17 et du SDK indiqué dans le README : compiler l’
 `npm run android -- --no-packager` a r?ussi : BUILD SUCCESSFUL, APK compil?, install? et lanc? sur emulator-5554 (Google TV Android 16). Les quatre fichiers statiques Jost sont inclus dans les assets natifs, avec licence et provenance. `artifacts/skyplay-grid-jost.png` montre le rendu inspect? et le dump natif confirme Direct [1190,306][1401,518], Extensions [1190,530][1401,741], Recherche [1190,753][1401,965]. Les diff?rences d?un pixel viennent de l?arrondi du canvas mis ? l??chelle ; les modules logiques sont tous de 141 ? 141 et les goutti?res natives de 12 pixels.
 
 Les ?v?nements observ?s sur cet ?mulateur peuvent ne contenir que ACTION_UP ; cette voie est test?e explicitement. Les Live Tiles sont test?es pour une reprise de progression sans retour brusque au panneau initial. Les performances release, TalkBack, les longues listes de fournisseurs r?els et une t?l?commande physique restent ? v?rifier. Les donn?es m?dia demeurent fictives.
+
+## Union des types Anime-Sama 0.5.1
+
+Verification publique : Anime seul annonce 1620 titres, Autres seul 78, Anime + Autres ensemble zero. Le site utilise une intersection. Le plugin demande des types separes en alternance, une seule page par appel, avec un curseur compose. Anime, Film et Autres restent accessibles sans Scans/Webtoon. Les genres des oeuvres reconnues remplacent les genres source quand leur enrichissement est actif, y compris en mode Completer. Aucun APK produit.
+
+## Admission des affiches enrichies
+
+Les correspondances SQLite sont hydratees avant la file reseau. Un cache memoire borne (512 entrees, cinq minutes) conserve les resultats entre ecrans. Le test de presentation verifie qu’aucune affiche source n’est admise pendant une resolution devant la remplacer, puis que le remontage utilise immediatement l’affiche finale sans nouvelle recherche. En cas d’echec, repli source ; aucun profilage FPS ou reseau sur TV revendique.
+
+Recherche et repli d’images : la saisie attend 300 ms sans nouveau caractere avant de souscrire ; quitter la session annule son transport natif. Le filtrage local utilise une valeur differee. Les affiches proposent une chaine de trois replis maximum, sollicites uniquement apres erreur, avec echecs memorises dix minutes. Tests : admission sequentielle des images, annulation et saisie rapide. Aucune mesure FPS sur TV.
+
+Matching TMDB 0.1.1 : tests hors ligne du singulier/pluriel Kpop Demon Hunter, des candidats proches et des numeros de suites incompatibles. Le paquet compile passe le runtime Rhino reel ; aucun appel authentifie en ligne n’est revendique pour ce changement. Aucun APK produit.
+
+## Reglages des paquets et sources
+
+Les fiches utilisent le manifeste pour les champs boolean/select/credential et leur attribution. Les tests de parcours configurent un fournisseur arbitraire, modifient une option du paquet, enregistrent un secret avec clavier TV et collage, puis appliquent la politique de metadonnees d’une source video. Tests de contrat : defaut select invalide et identifiants dupliques refuses. TMDB 0.2.0 et Anime-Sama 0.6.0 passent le runtime Rhino ; le test TMDB verifie que langue et taille des affiches viennent du SDK. Compilation Kotlin, typecheck, lint et bundle Android passes. Pas d’APK produit/installe ni de navigation physique de cette refonte validee sur TV.
+
+Les paquets et l’application doivent etre mis a jour ensemble pour enregistrer les nouveaux champs. Les anciens paquets restent lisibles ; un credential declare sans formulaire conserve une commande generique. Aucune source SMB ni locale ajoutee.
+
+Correction d’integration : les tests de configuration passent desormais par le bouton Parametres du volet du gestionnaire de ZIP, sans liste parallele. Les tests de metadonnees couvrent la reutilisation d’une correspondance entre un menu Serie et un menu Film pour le meme ID source, le maintien des replis apres une deuxieme fusion et la correction exacte Unicorn Wars. TMDB 0.2.1 et cache identity-v2 necessaires. Aucune validation visuelle physique revendiquee.
+
+Squelettes : tests de maintien de l’instance MetroTile quand son contenu arrive, absence de focus/action sur les placeholders, maintien de la FlatList pendant chargement initial et pagination, absence de bouton de pagination initial et repli Reessayer sur erreur. La pagination publie un etat loaded distinct du chargement. Les premiers fragments vides de recherche sont poursuivis au maximum trois fois, sans balayage integral. Aucun profilage TV revendique.
+
+Apercu du rail : le fondu lateral est plus etroit et partiellement transparent. Un test verifie trois images maximum par page voisine, puis zero image lorsque cette page devient eloignee. Les requetes de catalogue des groupes inactifs restent desactivees. Le rendu sur TV reste a confirmer ; aucun apercu ni APK produit.
+
+Recherche sans bouton de pagination : chargement automatique pres du bas ou de la derniere rangee focalisee, complement automatique des petites pages non vides, blocage des demandes simultanees. Squelettes ajoutes aux resultats existants et libelle Chargement des resultats suivants dans une zone de statut fixe. Le test verifie absence de commande manuelle, admission automatique et absence de doublon pendant la requete.

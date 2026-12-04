@@ -186,3 +186,16 @@ test.each([true, false])(
     }
   },
 );
+
+
+test('adjacent page previews admit only three images and distant pages admit none', async () => {
+  let tree: import('react-test-renderer').ReactTestRenderer;
+  const cards = Array.from({length: 8}, (_, index) => <Artwork key={index} kind={{uri: `https://example.com/preview-${index}.jpg`}} />);
+  await act(async () => {tree = Renderer.create(<ArtworkScope value="preview">{cards}</ArtworkScope>);});
+  // The shared queue only starts two simultaneously; completing them admits at most the third.
+  for (let round = 0; round < 3; round++) await act(async () => {tree!.root.findAllByType(Image).forEach(node => node.props.onLoadEnd());});
+  expect(tree!.root.findAllByType(Image)).toHaveLength(3);
+  await act(async () => {tree!.update(<ArtworkScope value={false}>{cards}</ArtworkScope>);});
+  expect(tree!.root.findAllByType(Image)).toHaveLength(0);
+  await act(async () => {tree!.unmount();});
+});

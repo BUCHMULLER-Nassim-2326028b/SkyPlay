@@ -1,5 +1,36 @@
 # Première extension compilée — SDK 0.1
 
+## Catalogue local et messages SDK — 0.7.0
+
+Le ZIP Anime-Sama 0.7.0 déclare `catalogueSnapshot` : SkyPlay génère son catalogue dans un fichier SQLite privé, puis publie la génération terminée en une transaction. L’ancienne reste lisible pendant le travail et après une erreur. Recherche, filtres et pagination sont locaux ; seules les fiches, saisons, épisodes et sources continuent d’interroger le fournisseur. Les anciens ZIP restent compatibles.
+
+La fréquence se règle dans **Sources et extensions → extension → Paramètres** : manuel, 6 h, 12 h, quotidien ou hebdomadaire pour Anime-Sama. Ce panneau affiche aussi l’état, le nombre d’œuvres et la dernière publication, avec Actualiser maintenant. L’activation déclenche la première génération ; les interruptions reprennent au dernier curseur enregistré. Android peut différer une tâche périodique. Il faut reconstruire l’application et réimporter/réactiver le nouveau ZIP.
+
+Déclaration générique d’une extension installée :
+
+```typescript
+catalogueSnapshot: {
+  refreshSetting: 'catalogue_refresh',
+  defaultHours: 24,
+  contentSettings: ['include_others'],
+  sorts: ['ajout', 'titre'],
+}
+```
+
+Le champ `catalogue_refresh` doit exister dans les `settings` du paquet : `select`, valeurs numériques de `0` à `720` heures (`0` = manuel). Chaque option de `contentSettings` doit être un champ non secret déclaré, distinct de la fréquence. Le point d’entrée `catalogBuild({cursor?})` retourne une `SnapshotPage` validée : `{items: RemoteMedia[], nextCursor: string | null}`. L’hôte pilote la boucle ; le plugin ne télécharge pas tout dans une invocation. Les facettes locales viennent de `genres`, `sourceTypes` et `languages` présents dans les entrées. Les champs absents ne sont pas inventés et les tris non annoncés ne sont pas proposés dans le service.
+
+Toutes les extensions installées ont aussi accès à :
+
+```typescript
+skyplay.status.publish({
+  id: 'synchronisation',
+  text: 'Préparation du catalogue…',
+  level: 'progress', // info | progress | success | error
+});
+```
+
+Réutiliser le même ID pour mettre à jour un état ; publier `success` ou `error` à sa fin. Le texte est limité à 400 caractères, l’ID à 60 et une invocation à 20 publications. Le bandeau global ne prend pas le focus. Voir [ADR 0031](adr/0031-generated-catalogues-and-system-status.md).
+
 ## Taxonomie des services — 0.3.0 Anime-Sama
 
 Le manifeste API 1 peut déclarer `scopedGenres: true` et `globalGenres: string[]` (12 au maximum). Le client affiche ces genres dans le catalogue général et ne demande les filtres détaillés que depuis le service. Les métadonnées `mediaTypes?: ('movie' | 'series')[]` permettent à une même œuvre de figurer dans Films et Séries. Ces champs sont validés ; ils ne changent pas la nature non isolée des extensions installées. Voir [ADR 0026](adr/0026-service-rails-scoped-genres.md).
@@ -78,3 +109,13 @@ Les sources de lecture sont exclusivement `{kind: 'mock'}` ici, avec ID, libell�
 ## Tests de contrat
 
 `tests/plugin-manager.test.ts` couvre les manifestes invalides, collisions, capacités manquantes, provenance, désactivation en cours de requête, bascules rapides, fournisseur défaillant, réponses invalides et délai. `MockPlugin` accepte `{latencyMs, fail}` pour simuler latence et erreur sans serveur.
+
+## Extensions de metadonnees
+
+La categorie metadata expose MetadataAddonEntrypoint.metadata(identity) et metadataGenres(), valides par le SDK. Le manifeste peut declarer credentials (Bearer lie a un domaine autorise) et attribution (texte, site HTTPS, logo PNG resources/). TMDB est un ZIP independant ; aucune implementation fournisseur dans le bundle. Voir ADR 0028 et plugins/development/tmdb/README.md.
+
+## Reglages des paquets API 1
+
+Le manifeste peut declarer `settings: [{id, title, fields}]`. Champs : `{id, label, description?, type: 'boolean', default: boolean}`, `{id, label, description?, type: 'select', default: string, options: [{value, label}]}` ou `{id, label, description?, type: 'credential'}`. Limites : huit sections, vingt champs par section, identifiants de champ uniques, un seul credential Bearer (declaration credentials obligatoire). Le formulaire appartient au paquet ; l’hote ne contient aucune logique TMDB/Anime-Sama pour afficher ces champs.
+
+Les valeurs non secretes sont disponibles via `skyplay.settings.get(id)` dans AddonHost et `context.settings?.get(id)` pour le fournisseur compile utilise par le paquet Anime-Sama. Un ancien hote ne fournit pas settings : conserver des valeurs par defaut. Le stockage natif valide chaque modification, refuse les cles inconnues et les secrets dans ce canal. Le transport des credentials reste celui de l’ADR 0028. `configurationRevision` est fourni par l’hote et isole les caches. Voir ADR 0029.

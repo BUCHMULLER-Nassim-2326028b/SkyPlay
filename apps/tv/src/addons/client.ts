@@ -1,4 +1,4 @@
-import { NativeModules } from 'react-native';
+import { DeviceEventEmitter, NativeModules } from 'react-native';
 import { z } from 'zod';
 import {
   RemoteCatalogPageSchema,
@@ -11,13 +11,23 @@ import {
   CatalogQuerySchema,
   CatalogFiltersSchema,
   EpisodeSelectionSchema,
+  SnapshotStatusSchema, SystemMessageEventSchema,
+  MetadataRecordSchema, MetadataIdentitySchema,
 } from '@skyplay/plugin-sdk';
-import type {CatalogQuery, EpisodeSelection} from '@skyplay/plugin-sdk';
+import type {CatalogQuery, EpisodeSelection, MetadataIdentity} from '@skyplay/plugin-sdk';
 
 export { AddonManifestSchema, RepositorySchema } from '@skyplay/plugin-sdk';
 export type { InstalledAddon } from '@skyplay/plugin-sdk';
 type Bridge = {
   list(): Promise<string>;
+  localCatalog?(id: string, cursor: string | null, query: string): Promise<string>;
+  localFilters?(id: string): Promise<string>;
+  ensureSnapshot?(id: string, force: boolean): Promise<void>;
+  snapshotStatus?(id: string): Promise<string>;
+  statusMessages?(): Promise<string>;
+  settings?(id: string): Promise<string>;
+  saveSettings?(id: string, value: string): Promise<string>;
+  resource?(id: string, name: string): Promise<string>;
   pickPackage(): Promise<string | null>;
   installDownload(
     url: string,
@@ -38,11 +48,12 @@ function native(): Bridge {
   if (!module) throw new Error('ADDON_NATIVE_UNAVAILABLE');
   return module;
 }
-const listeners = new Set<() => void>();
+const listeners = new Set<(reason?: 'catalogue') => void>();
 let revision = 0;
 let sequence = 0;
 let installedCache: {bridge: Bridge; revision: number; value: Promise<z.infer<typeof AddonManifestSchema>[]>} | undefined;
-const changed = () => {revision++; installedCache = undefined; responses.clear(); listeners.forEach(listener => listener());};
+DeviceEventEmitter.addListener('skyplayCatalogueChanged', () => changed('catalogue'));
+const changed = (reason?: 'catalogue') => {revision++; installedCache = undefined; responses.clear(); snapshotChecks.clear(); listeners.forEach(listener => listener(reason));};
 async function executeRequest(id: string, method: string, args: string, signal?: AbortSignal): Promise<string> {
   if (signal?.aborted) throw new Error('ADDON_CANCELLED');
   const bridge = native();
@@ -64,7 +75,7 @@ function invoke(id: string, method: string, args: string, signal?: AbortSignal):
   const bridge = native();
   if (bridge !== responseBridge) {responses.clear(); responseBridge = bridge;}
   if (signal?.aborted) return Promise.reject(new Error('ADDON_CANCELLED'));
-  if (method === 'sources') return executeRequest(id, method, args, signal);
+  if (method === 'sources' || method === 'metadata' || method === 'metadataGenres') return executeRequest(id, method, args, signal);
   const key = `${revision}:${id}:${method}:${args}`;
   const cached = responses.get(key);
   if (cached && Date.now() < cached.expires) return cached.value;
@@ -94,8 +105,21 @@ function invoke(id: string, method: string, args: string, signal?: AbortSignal):
   value.catch(() => {if (responses.get(key) === entry) responses.delete(key);});
   return value;
 }
+let snapshotBridge: Bridge | undefined;
+const snapshotChecks = new Map<string, {expires: number; value: Promise<void>}>();
+function ensureLocalSnapshot(id: string) {
+  const bridge = native();
+  if (!bridge.ensureSnapshot) throw new Error('METADATA_NATIVE_REQUIRED');
+  if (bridge !== snapshotBridge) {snapshotChecks.clear(); snapshotBridge = bridge;}
+  const cached = snapshotChecks.get(id);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  const entry = {expires: Date.now() + 30000, value: bridge.ensureSnapshot(id, false)};
+  snapshotChecks.set(id, entry);
+  entry.value.catch(() => {if (snapshotChecks.get(id) === entry) snapshotChecks.delete(id);});
+  return entry.value;
+}
 export const addons = {
-  subscribe(listener: () => void) {listeners.add(listener); return () => {listeners.delete(listener);};},
+  subscribe(listener: (reason?: 'catalogue') => void) {listeners.add(listener); return () => {listeners.delete(listener);};},
   cancel() {
     const module = NativeModules.SkyPlayAddons as Bridge | undefined;
     module?.cancel?.();
@@ -111,6 +135,22 @@ export const addons = {
     value.catch(() => {if (installedCache === entry) installedCache = undefined;});
     return value;
   },
+  async resource(id: string, name: string) {
+    if (!/^resources\/[a-zA-Z0-9_-]+\.png$/.test(name)) throw new Error('ADDON_RESOURCE_INVALID');
+    return native().resource?.(id, name);
+  },
+  async settings(id: string) {
+    const raw = await native().settings?.(id);
+    return raw ? z.record(z.string(), z.union([z.string().max(80), z.boolean()])).parse(JSON.parse(raw)) : {};
+  },
+  async saveSettings(id: string, value: Record<string, string | boolean>) {
+    const bridge = native(); if (!bridge.saveSettings) throw new Error('METADATA_NATIVE_REQUIRED');
+    const raw = await bridge.saveSettings(id, JSON.stringify(value)); changed();
+    return z.record(z.string(), z.union([z.string().max(80), z.boolean()])).parse(JSON.parse(raw));
+  },
+  async systemMessages() {const raw = await native().statusMessages?.(); return raw ? z.array(SystemMessageEventSchema).max(16).parse(JSON.parse(raw)) : [];},
+  async snapshotStatus(id: string) {const raw = await native().snapshotStatus?.(id); if (!raw) throw new Error('METADATA_NATIVE_REQUIRED'); return SnapshotStatusSchema.parse(JSON.parse(raw));},
+  async refreshSnapshot(id: string) {const bridge = native(); if (!bridge.ensureSnapshot) throw new Error('METADATA_NATIVE_REQUIRED'); snapshotChecks.delete(id); await bridge.ensureSnapshot(id, true);},
   async importZip() {
     const raw = await native().pickPackage();
     const result = raw ? AddonManifestSchema.parse(JSON.parse(raw)) : null;
@@ -138,19 +178,32 @@ export const addons = {
     return result;
   },
   async filters(id: string) {
+    const source = (await addons.list()).find(item => item.id === id);
+    if (source?.catalogueSnapshot) {const bridge = native(); if (!bridge.localFilters || !bridge.ensureSnapshot) throw new Error('METADATA_NATIVE_REQUIRED'); await ensureLocalSnapshot(id); return CatalogFiltersSchema.parse(JSON.parse(await bridge.localFilters(id)));}
     return CatalogFiltersSchema.parse(JSON.parse(await invoke(id, 'filters', '{}')));
   },
-  async catalog(id: string, cursor?: string, query?: CatalogQuery) {
+  async catalog(id: string, cursor?: string, query?: CatalogQuery, signal?: AbortSignal) {
+    const source = (await addons.list()).find(item => item.id === id);
+    if (source?.catalogueSnapshot) {
+      if (signal?.aborted) throw new Error('ADDON_CANCELLED');
+      const bridge = native(); if (!bridge.localCatalog || !bridge.ensureSnapshot) throw new Error('METADATA_NATIVE_REQUIRED');
+      await ensureLocalSnapshot(id);
+      const page = RemoteCatalogPageSchema.parse(JSON.parse(await bridge.localCatalog(id, cursor ?? null, JSON.stringify(CatalogQuerySchema.parse(query ?? {})))));
+      if (signal?.aborted) throw new Error('ADDON_CANCELLED');
+      return page;
+    }
     return RemoteCatalogPageSchema.parse(
       JSON.parse(
-        await invoke(id, 'catalog', JSON.stringify({ cursor, ...(query ? {query: CatalogQuerySchema.parse(query)} : {}) })),
+        await invoke(id, 'catalog', JSON.stringify({ cursor, ...(query ? {query: CatalogQuerySchema.parse(query)} : {}) }), signal),
       ),
     );
   },
-  async search(id: string, query: string, cursor?: string) {
+  async search(id: string, query: string, cursor?: string, signal?: AbortSignal) {
+    const source = (await addons.list()).find(item => item.id === id);
+    if (source?.catalogueSnapshot) return addons.catalog(id, cursor, {search: query, sort: 'titre'}, signal);
     return RemoteCatalogPageSchema.parse(
       JSON.parse(
-        await invoke(id, 'search', JSON.stringify({ query, cursor })),
+        await invoke(id, 'search', JSON.stringify({ query, cursor }), signal),
       ),
     );
   },
@@ -177,6 +230,15 @@ export const addons = {
         ),
       ),
     );
+  },
+  async metadata(id: string, input: MetadataIdentity, signal: AbortSignal) {
+    const value: unknown = JSON.parse(await invoke(id, 'metadata', JSON.stringify(MetadataIdentitySchema.parse(input)), signal));
+    const result = MetadataRecordSchema.nullable().parse(value);
+    if (result && result.provider !== id) throw new Error('METADATA_PROVIDER_MISMATCH');
+    return result;
+  },
+  async metadataGenres(id: string, signal: AbortSignal) {
+    return z.array(z.string().min(1).max(50)).max(100).parse(JSON.parse(await invoke(id, 'metadataGenres', '{}', signal)));
   },
   async play(source: unknown, title?: string) {
     return native().play(

@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
  
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.faketouch" android:required="false" />
@@ -15,7 +17,8 @@
       android:banner="@drawable/skyplay_banner"
       android:usesCleartextTraffic="${usesCleartextTraffic}"
       android:supportsRtl="true">
-      <activity android:name=".addons.PlaybackActivity" android:exported="false" android:screenOrientation="landscape" />
+      <activity android:name=".addons.PlaybackActivity" android:theme="@style/PlaybackTheme" android:exported="false" android:screenOrientation="landscape" />
+      <service android:name=".addons.CatalogueJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
       <service android:name=".addons.AddonService" android:process=":addons" android:exported="false" />
       <activity
         android:name=".MainActivity"

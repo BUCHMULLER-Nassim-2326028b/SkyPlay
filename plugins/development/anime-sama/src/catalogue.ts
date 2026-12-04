@@ -13,9 +13,8 @@ export function cataloguePath(page: number, input: CatalogQuery = {}) {
     add('listes_src[]', value),
   );
   if (query.search) add('search', query.search);
-  const types = query.mediaType
-    ? [query.mediaType === 'movie' ? 'Film' : 'Anime']
-    : query.types;
+  // The site intersects selected types: the provider paginates their union separately.
+  const types = (query.mediaType ? [query.mediaType === 'movie' ? 'Film' : 'Anime'] : query.types?.filter(type => ['Anime', 'Film', 'Autres'].includes(type)) ?? ['Anime']).slice(0, 1);
   for (const [name, values] of [
     ['type[]', types],
     ['langue[]', query.languages],
@@ -94,7 +93,7 @@ export function parseFilters(html: string): CatalogFilters {
     limits[key!] = {min: number('min'), max: number('max')};
   }
   const result = {
-    types: values('type[]'),
+    types: values('type[]').filter(type => ['Anime', 'Film', 'Autres'].includes(type)),
     languages: values('langue[]'),
     genres: values('genre[]'),
     statuses: values('current[]'),

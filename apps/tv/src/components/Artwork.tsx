@@ -1,18 +1,34 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, Image } from 'react-native';
 import {theme} from '@skyplay/metro-ui';
 import type { Media } from '@skyplay/plugin-sdk';
 import {artworkQueue} from './imageQueue';
 
-const ArtworkVisibility = createContext(true);
-export const ArtworkScope = ArtworkVisibility.Provider;
-function RemoteArtwork({uri, muted}: {uri: string; muted?: boolean}) {
-  const visible = useContext(ArtworkVisibility);
+const ArtworkVisibility = createContext<boolean | {tickets: Set<object>}>(true);
+export function ArtworkScope({value, children}: React.PropsWithChildren<{value: boolean | 'preview'}>) {
+  const scope = useMemo(() => value === 'preview' ? {tickets: new Set<object>()} : value, [value]);
+  return <ArtworkVisibility.Provider value={scope}>{children}</ArtworkVisibility.Provider>;
+}
+const failedImages = new Map<string, number>();
+function RemoteArtwork({uri: preferred, fallbackUris = [], muted}: {uri: string; fallbackUris?: string[]; muted?: boolean}) {
+  const [failed, retry] = useState(() => new Set<string>());
+  const candidates = [...new Set([preferred, ...fallbackUris])];
+  const uri = candidates.find(value => !failed.has(value) && (failedImages.get(value) ?? 0) < Date.now());
+  const scope = useContext(ArtworkVisibility);
+  const ticket = useRef({});
+  const [previewAllowed, setPreviewAllowed] = useState(false);
+  useEffect(() => {
+    if (typeof scope === 'boolean') {setPreviewAllowed(false); return;}
+    const token = ticket.current;
+    if (scope.tickets.size < 3) {scope.tickets.add(token); setPreviewAllowed(true);} else setPreviewAllowed(false);
+    return () => {scope.tickets.delete(token);};
+  }, [scope]);
+  const visible = scope === true || (scope !== false && previewAllowed);
   const [ready, setReady] = useState<string>();
   const release = useRef<(() => void) | null>(null);
   useEffect(() => {
     setReady(undefined);
-    if (!visible) return;
+    if (!visible || !uri) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = artworkQueue.request(done => {
@@ -22,9 +38,11 @@ function RemoteArtwork({uri, muted}: {uri: string; muted?: boolean}) {
     });
     return () => {alive = false; clearTimeout(timer); cancel(); release.current = null;};
   }, [uri, visible]);
-  if (!visible || ready !== uri) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
+  if (!visible || !uri || ready !== uri) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
+  const complete = release.current;
   return <Image source={{uri}} resizeMode="cover" resizeMethod="resize" fadeDuration={0}
-    onLoadEnd={() => release.current?.()} style={{width: '100%', height: '100%', opacity: muted ? 0.5 : 1}} />;
+    onError={() => {complete?.(); failedImages.set(uri, Date.now() + 600000); if (failedImages.size > 512) failedImages.delete(failedImages.keys().next().value!); retry(old => new Set(old).add(uri));}}
+    onLoadEnd={() => complete?.()} style={{width: '100%', height: '100%', opacity: muted ? 0.5 : 1}} />;
 }
 
 // Original geometric illustrations drawn with native primitives. No remote images,
@@ -44,7 +62,7 @@ const palettes = {
 };
 export const Artwork = React.memo(function ArtworkView(props: {kind: Media['artwork']; muted?: boolean}) {
   if (!props.kind) return <View style={{flex: 1, backgroundColor: theme.colors.surface}} />;
-  if (typeof props.kind === 'object') return <RemoteArtwork uri={props.kind.uri} muted={props.muted} />;
+  if (typeof props.kind === 'object') return <RemoteArtwork uri={props.kind.uri} fallbackUris={props.kind.fallbackUris} muted={props.muted} />;
   return <GeometricArtwork kind={props.kind} muted={props.muted} />;
 });
 const GeometricArtwork = React.memo(function ArtworkDrawing({

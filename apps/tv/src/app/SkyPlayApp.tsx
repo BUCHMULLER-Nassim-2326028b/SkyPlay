@@ -1,3 +1,4 @@
+import {SystemStatusBar} from '../components/SystemStatusBar';
 import {ServiceHubScreen} from '../screens/ServiceHubScreen';
 import {ArtworkScope} from '../components/Artwork';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -57,7 +58,7 @@ import {
 import type { SourcePickerState } from '../screens/DetailsScreen';
 import { ExtensionsScreen } from '../screens/ExtensionsScreen';
 import { LiveScreen } from '../screens/LiveScreen';
-import { SettingsScreen } from '../screens/SettingsScreen';
+import { SettingsScreen, type SettingsPageState } from '../screens/SettingsScreen';
 import { useCatalog } from './useCatalog';
 import { HubBar } from '../navigation/HubBar';
 import { GlobalNavigation } from '../navigation/GlobalNavigation';
@@ -108,13 +109,13 @@ function Clock() {
   }, []);
   return (
     <View style={styles.clock}>
-      <Copy style={styles.clockTime}>
+      <Copy lines={1} style={styles.clockTime}>
         {time.toLocaleTimeString('fr-FR', {
           hour: '2-digit',
           minute: '2-digit',
         })}
       </Copy>
-      <Copy style={styles.clockDate}>
+      <Copy lines={1} style={styles.clockDate}>
         {time.toLocaleDateString('fr-FR', {
           weekday: 'long',
           day: 'numeric',
@@ -131,6 +132,7 @@ export default function SkyPlayApp() {
     instance.register(new MockPlugin());
     return instance;
   });
+  const [routes, setRoutes] = useState<Route[]>([{ kind: 'hub', hub: 'home' }]);
   const {
     snapshot,
     recentItems,
@@ -138,9 +140,8 @@ export default function SkyPlayApp() {
     plugins,
     enabledAddonIds,
     installedAddons,
-  } = useCatalog(manager);
+  } = useCatalog(manager, routes[routes.length - 1]?.kind === 'hub');
   const serviceEntry = firstService(installedAddons, plugins);
-  const [routes, setRoutes] = useState<Route[]>([{ kind: 'hub', hub: 'home' }]);
   const [startupEntrance] = useState(() => new StartupEntrance('home'));
   const [direction, setDirection] = useState(1);
   const [hasOpenedScreen, setHasOpenedScreen] = useState(false);
@@ -150,6 +151,7 @@ export default function SkyPlayApp() {
   );
   const [rail] = useState(() => new HubRail());
   const [searchRevision, setSearchRevision] = useState(0);
+  const settingsPosition = useRef<SettingsPageState>({section: 'general'});
   const collectionPositions = useRef(new Map<string, HubPosition>());
   const [browsePosition] = useState<HubPosition>(() => ({
     genre: fr.all,
@@ -160,8 +162,6 @@ export default function SkyPlayApp() {
   const interaction = useRef(0);
   const barRef = useRef<View>(null);
   const menuButtonRef = useRef<View>(null);
-  const searchButtonRef = useRef<View>(null);
-  const settingsButtonRef = useRef<View>(null);
   const catalogBarRef = useRef<View>(null);
   const catalogBarFocused = useRef(false);
   const catalogEntries = useRef<Partial<Record<CatalogCategory, string>>>({});
@@ -447,7 +447,7 @@ export default function SkyPlayApp() {
       return;
     }
     const zone =
-      id === 'header-search' || id === 'header-settings' || id === 'header-menu'
+      id === 'header-menu'
         ? 'tool'
         : 'content';
     pendingFocus.current = null;
@@ -466,8 +466,6 @@ export default function SkyPlayApp() {
       return false;
     }
     const tool =
-      id === 'header-search' ||
-      id === 'header-settings' ||
       id === 'header-menu';
     if (
       tool &&
@@ -567,12 +565,7 @@ export default function SkyPlayApp() {
       updateDestination.current();
     }
   };
-  const toolRef = (id: string) =>
-    id === 'header-menu'
-      ? menuButtonRef
-      : id === 'header-search'
-      ? searchButtonRef
-      : settingsButtonRef;
+  const toolRef = (_id: string) => menuButtonRef;
   const openMenu = () => {
     playInterfaceSound('select');
     const nav =
@@ -728,6 +721,7 @@ export default function SkyPlayApp() {
   } else if (route.kind === 'settings') {
     content = (
       <SettingsScreen
+        position={settingsPosition.current}
         reduced={reduced}
         debug={debug}
         toggleMotion={() => setReduced(v => !v)}
@@ -796,7 +790,7 @@ export default function SkyPlayApp() {
     let position = collectionPositions.current.get(routeKey);
     if (!position) {position = {genre: fr.all, query: '', scrollOffset: 0}; collectionPositions.current.set(routeKey, position);}
     const id = route.serviceId; const name = route.name;
-    content = <ServiceHubScreen id={id} position={position} items={snapshot.items} enabled={!menuOpen} navigator={navigator} open={open}
+    content = <ServiceHubScreen sorts={installedAddons.find(addon => addon.id === id)?.catalogueSnapshot?.sorts} id={id} position={position} items={snapshot.items} enabled={!menuOpen} navigator={navigator} open={open}
       genres={mediaType => push({kind: 'genres', serviceId: id, name, mediaType})}
       search={() => push({kind: 'browse', serviceId: id, name})}
       collection={(mediaType, sort) => push({kind: 'service-list', serviceId: id, name, mediaType, sort})}
@@ -807,7 +801,7 @@ export default function SkyPlayApp() {
       position = {genre: route.genre ?? fr.all, query: '', scrollOffset: 0, ...(route.kind === 'service-list' ? {catalogSort: route.sort} : {})};
       collectionPositions.current.set(routeKey, position);
     }
-    content = <CollectionScreen items={snapshot.items} type={route.mediaType} genre={route.genre}
+    content = <CollectionScreen sorts={route.kind === 'service-list' ? installedAddons.find(addon => addon.id === route.serviceId)?.catalogueSnapshot?.sorts : undefined} items={snapshot.items} type={route.mediaType} genre={route.genre}
       serviceId={route.kind === 'service-list' ? route.serviceId : undefined}
       serviceName={route.kind === 'service-list' ? route.name : undefined}
       position={position} open={open} services={() => route.kind === 'service-list' ? push({kind: 'extensions', serviceId: route.serviceId}) : extensions()} />;
@@ -865,7 +859,7 @@ export default function SkyPlayApp() {
               acceptsFocus(pendingFocus.current, page, id, 'content')
             }
           >
-            <ArtworkScope value={page === hub}><View style={{ flex: 1 }}>{renderHub(page)}</View></ArtworkScope>
+            <ArtworkScope value={page === hub ? true : Math.abs(HUBS.indexOf(page) - HUBS.indexOf(hub)) === 1 ? 'preview' : false}><View style={{ flex: 1 }}>{renderHub(page)}</View></ArtworkScope>
           </FocusScope>
         )}
       />
@@ -996,45 +990,7 @@ export default function SkyPlayApp() {
                       >
                         <View style={styles.toolContent}>
                           <MetroIcon name="menu" size={24} />
-                          <Copy style={styles.toolLabel}>{fr.menu}</Copy>
-                        </View>
-                      </MetroTile>
-                      <MetroTile
-                        id="header-search"
-                        focusRef={searchButtonRef}
-                        focusable={
-                          nativeToolNavigation || focusLayer !== 'content'
-                        }
-                        variant="text"
-                        rememberFocus={false}
-                        label={fr.search}
-                        onPress={() => openSearch()}
-                        style={styles.tool}
-                      >
-                        <View style={styles.toolContent}>
-                          <MetroIcon name="search" size={24} />
-                          <Copy style={styles.toolLabel}>
-                            {fr.search.toLocaleLowerCase('fr')}
-                          </Copy>
-                        </View>
-                      </MetroTile>
-                      <MetroTile
-                        id="header-settings"
-                        focusRef={settingsButtonRef}
-                        focusable={
-                          nativeToolNavigation || focusLayer !== 'content'
-                        }
-                        variant="text"
-                        rememberFocus={false}
-                        label={fr.settings}
-                        onPress={() => push({ kind: 'settings' })}
-                        style={styles.tool}
-                      >
-                        <View style={styles.toolContent}>
-                          <MetroIcon name="settings" size={24} />
-                          <Copy style={styles.toolLabel}>
-                            {fr.settings.toLocaleLowerCase('fr')}
-                          </Copy>
+                          <Copy style={styles.toolLabel}>{fr.navigation}</Copy>
                         </View>
                       </MetroTile>
                       <Clock />
@@ -1127,6 +1083,7 @@ export default function SkyPlayApp() {
                 services={() => menuPush('extensions')}
               />
             )}
+            <SystemStatusBar />
             {debug && (
               <View pointerEvents="none" style={styles.debug}>
                 <Copy style={{ fontSize: 13 }}>
@@ -1183,18 +1140,17 @@ const styles = StyleSheet.create({
   clock: {
     alignItems: 'flex-end',
     minWidth: 112,
-    paddingLeft: 24,
-    marginLeft: 16,
-    borderLeftWidth: 1,
-    borderLeftColor: theme.colors.line,
+    paddingLeft: 32,
+    marginLeft: 8,
+    gap: 4,
   },
   clockTime: {
-    fontSize: 28,
-    fontWeight: '300',
-    lineHeight: 30,
+    fontSize: 36,
+    fontWeight: '200',
+    lineHeight: 40,
     fontVariant: ['tabular-nums'],
   },
-  clockDate: { fontSize: 14, lineHeight: 14, color: theme.colors.dim },
+  clockDate: { fontSize: 13, lineHeight: 18, fontWeight: '300', color: theme.colors.dim, textAlign: 'right' },
   navigation: {
     flexDirection: 'row',
     gap: 28,

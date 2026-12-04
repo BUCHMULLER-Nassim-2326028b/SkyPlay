@@ -2,4 +2,27 @@
     <string name="app_name">SkyPlay</string>
     <string name="playback_retry">Lecture interrompue · Réessayer</string>
     <string name="playback_http_retry">Erreur HTTP %1$d · Réessayer</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_play">Lire</string>
+    <string name="player_replay">Rejouer</string>
+    <string name="player_back">Retour</string>
+    <string name="player_rewind">-10 s</string>
+    <string name="player_forward">+10 s</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_subtitles">Sous-titres</string>
+    <string name="player_speed">Vitesse</string>
+    <string name="player_progress">Progression de lecture</string>
+    <string name="player_live">En direct</string>
+    <string name="player_unknown_duration">--:--</string>
+    <string name="player_track">Piste %1$d</string>
+    <string name="player_subtitles_off">Désactivés</string>
+    <string name="metadata_token_title">Jeton du fournisseur</string>
+    <string name="metadata_token_hint">Jeton de lecture API</string>
+    <string name="metadata_save">Enregistrer</string>
+    <string name="catalogue_building">%1$s : construction du catalogue local…</string>
+    <string name="catalogue_progress">%1$s : %2$d titres enregistrés…</string>
+    <string name="catalogue_ready">%1$s : catalogue prêt, %2$d titres.</string>
+    <string name="catalogue_paused">%1$s : actualisation suspendue, reprise conservée.</string>
+    <string name="catalogue_failed">%1$s : échec de l’actualisation, catalogue précédent conservé.</string>
+    <string name="catalogue_initial_failed">%1$s : catalogue indisponible. Réessayez depuis les réglages du service.</string>
 </resources>

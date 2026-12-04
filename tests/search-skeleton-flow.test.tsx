@@ -1,0 +1,66 @@
+import {Text} from 'react-native';
+import {fr} from '../apps/tv/src/configuration/strings';
+import React from 'react';
+import Renderer, {act} from 'react-test-renderer';
+import {CatalogResultsScreen} from '../apps/tv/src/screens/CatalogResultsScreen';
+import {useAddonSearch} from '../apps/tv/src/addons/useAddonSearch';
+import {addonMedia} from '../apps/tv/src/addons/catalog';
+
+jest.mock('../apps/tv/src/addons/useAddonSearch', () => ({useAddonSearch: jest.fn()}));
+test('search keeps its list mounted and never offers pagination during initial loading', async () => {
+  const loadMore = jest.fn(async () => {});
+  let state: ReturnType<typeof useAddonSearch> = {sourceItems: [], pending: false, items: [], failed: [], loaded: false, loading: true, hasMore: true, hasSources: true, initialLoading: true, settling: false, loadMore};
+  jest.mocked(useAddonSearch).mockImplementation(() => state);
+  const props = {items: [], position: {genre: '', query: '', scrollOffset: 0}, open: jest.fn(), restoreFocus: jest.fn(), enabled: true, canInput: () => false};
+  let tree: Renderer.ReactTestRenderer;
+  await act(async () => {tree = Renderer.create(<CatalogResultsScreen {...props} />);});
+  const list = () => tree!.root.findAll(node => node.props.testID === 'explore-results' && Array.isArray(node.props.data))[0]!;
+  const instance = list();
+  expect(instance.props.data).toEqual(Array(8).fill(null));
+  expect(instance.props.ListFooterComponent).toBeUndefined();
+  const item = addonMedia('org.example.video', {id: 'one', title: 'One', type: 'movie', genres: []});
+  state = {...state, items: [item], sourceItems: [item], loaded: true, loading: false, initialLoading: false};
+  await act(async () => {tree!.update(<CatalogResultsScreen {...props} />);});
+  expect(list()).toBe(instance);
+  expect(list().props.data).toEqual([item]);
+  expect(list().props.ListFooterComponent).toBeUndefined();
+  expect(loadMore).toHaveBeenCalled();
+  expect(tree!.root.findAllByProps({testID: 'search-more'})).toHaveLength(0);
+  state = {...state, loading: true};
+  await act(async () => {tree!.update(<CatalogResultsScreen {...props} />);});
+  expect(list()).toBe(instance);
+  expect(list().props.data).toEqual([item, null, null, null, null]);
+  const calls = loadMore.mock.calls.length;
+  await act(async () => {list().props.onEndReached();});
+  expect(loadMore).toHaveBeenCalledTimes(calls);
+  expect(tree!.root.findAllByType(Text).some(node => node.props.children === fr.searchLoadingMore)).toBe(true);
+  expect(list().props.ListFooterComponent).toBeUndefined();
+  state = {...state, items: [], sourceItems: [], loading: false, failed: ['org.example.video']};
+  await act(async () => {tree!.update(<CatalogResultsScreen {...props} />);});
+  expect(list().props.ListFooterComponent).toBeUndefined();
+  expect(tree!.root.findAll(node => node.props.testID === 'search-retry' && node.props.onPress).length).toBeGreaterThan(0);
+  await act(async () => {tree!.unmount();});
+});
+
+test('an empty search prefetches ahead of the last row and enrichment neither reorders nor removes provider matches', async () => {
+  const originals = Array.from({length: 48}, (_, index) => addonMedia('org.example.order', {id: `order-${index}`, title: `Title ${String(index).padStart(3, '0')}`, type: 'movie', genres: []}));
+  const loadMore = jest.fn(async () => {});
+  let state: ReturnType<typeof useAddonSearch> = {pending: false, items: originals, sourceItems: originals, failed: [], loaded: true, loading: false, hasMore: true, hasSources: true, initialLoading: false, settling: false, loadMore};
+  jest.mocked(useAddonSearch).mockImplementation(() => state);
+  const props = {items: [], position: {genre: '', query: '', scrollOffset: 0}, open: jest.fn(), restoreFocus: jest.fn(), enabled: true, canInput: () => false};
+  let tree!: Renderer.ReactTestRenderer;
+  const list = () => tree.root.findAll(node => node.props.testID === 'explore-results' && Array.isArray(node.props.data))[0]!;
+  await act(async () => {tree = Renderer.create(<CatalogResultsScreen {...props} />);});
+  state = {...state, items: originals.map((item, index) => index ? item : {...item, title: 'Zulu translated title'})};
+  await act(async () => {tree.update(<CatalogResultsScreen {...props} />);});
+  expect(list().props.data[0]?.key).toBe(originals[0]!.key);
+  loadMore.mockClear();
+  await act(async () => {list().props.onViewableItemsChanged({viewableItems: originals.slice(36, 40).map((item, index) => ({item, index: index + 36, isViewable: true, key: item.key})), changed: []});});
+  expect(loadMore).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(useAddonSearch).mock.calls.at(-1)?.[4]).toMatchObject({start: 36, end: 40});
+  await act(async () => {tree.unmount();});
+  // The provider may match aliases not present in the translated display title.
+  await act(async () => {tree = Renderer.create(<CatalogResultsScreen {...props} position={{...props.position, query: 'provider alias'}} />);});
+  expect(list().props.data).toHaveLength(48);
+  await act(async () => {tree.unmount();});
+});

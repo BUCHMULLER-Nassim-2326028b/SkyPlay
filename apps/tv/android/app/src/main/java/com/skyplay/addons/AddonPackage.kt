@@ -8,9 +8,9 @@ import com.facebook.react.uimanager.ViewManager
 class AddonPackage : ReactPackage {
   override fun createNativeModules(
     reactContext: ReactApplicationContext,
-  ): List<NativeModule> = listOf(AddonModule(reactContext))
+  ): List<NativeModule> = listOf(AddonModule(reactContext), MetadataModule(reactContext))
 
   override fun createViewManagers(
     reactContext: ReactApplicationContext,
-  ): List<ViewManager<*, *>> = emptyList()
+  ): List<ViewManager<*, *>> = listOf(SystemStatusManager())
 }

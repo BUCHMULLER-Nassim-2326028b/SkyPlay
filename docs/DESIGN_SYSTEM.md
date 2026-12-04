@@ -89,3 +89,22 @@ Toutes les routes et panneaux secondaires utilisent un slide flottant non linéa
 La Live Tile monte son panneau normal après 4,2 secondes en 520 ms, affiche le panneau live pendant 3,4 secondes puis revient. Elle conserve sa progression lors d’une suspension, au focus ou en arrière-plan. Les aperçus inactifs suspendent leur animation. La réduction des animations conserve le panneau normal.
 
 Les animations respectent les réglages système et applicatifs. Le composant de caméra exige un nouvel APK ; Fast Refresh ne suffit pas. Les tests de cycle de vie et les compilations ne mesurent pas la fréquence d’images sur TV physique. Les essais natifs et leurs limites sont détaillés dans TESTING.md. Voir ADR 0006 pour le passage à l’espace natif continu.
+
+## Commandes du lecteur natif
+
+Les commandes ExoPlayer utilisent des icones vectorielles de 28 dp dans des surfaces de focus de 56 dp, avec 12 dp entre boutons et 18 dp sous la progression. Retour en haut a gauche ; titre et nom du lecteur alignes en haut a droite. Transport centre en bas avec sauts circulaires de 10 secondes ; audio, sous-titres et vitesse a droite. La progression focalisee augmente son epaisseur et affiche un fond bleu discret sans deplacer les commandes ; les noms restent disponibles pour l’accessibilite. Le focus bleu rectangulaire reste natif et silencieux.
+
+Le lecteur impose un fond noir sur sa fenetre, son conteneur, PlayerView et son shutter : les bandes du format source ne dependent pas du mode clair/sombre Android. Le demarrage utilise le fond anthracite #191919 du dashboard, y compris le splash Android 12+.
+
+L’en-tete du dashboard propose uniquement Navigation ; Recherche et Parametres restent dans le volet global. Heure Jost fine de 36 unites et date de 13 unites alignees a droite, sans separateur vertical. Le volet Navigation est ancre a droite et entre depuis ce cote, comme le selecteur de sources.
+
+La saisie de jeton utilise CredentialEditor : clavier TV sensible a la casse, valeur masquee, capture physique et restauration du focus sur Configurer. Ctrl+V, Cmd+V et Maj+Inser lisent le presse-papiers uniquement sur action explicite dans une saisie active, avec plafond de 2048 caracteres. Aucun collage automatique ni champ IME.
+
+Les parametres separent Interface, Fournisseur, Presentation, Par service, Stockage et A propos. Navigation laterale textuelle a repere bleu ; valeurs de presentation alignees a droite, configuration et verification regroupees. La section est conservee au retour.
+
+Les resultats de recherche et les collections utilisent ResultTile : cellule geometrique stable, contenu nullable, squelette statique de meme format et non focalisable. Une seule FlatList reste montee, avec cles de cellules stables par emplacement et viewport mesure. Le contenu peut arriver sans remonter le conteneur de tuile ; le focus reste associe a la vraie oeuvre. Aucun faux contenu media ni animation JS par squelette.
+
+Les bords du rail utilisent un fondu de 32 unites, opacite maximale 0,6 puis 0,18 et 0 : ils ne recouvrent plus toute la bande visible du voisin. Seules les pages immediatement voisines admettent un apercu de trois images maximum ; les pages eloignees restent suspendues. Les requetes de catalogue restent reservees au groupe actif.
+
+
+Le statut système apparaît dans un petit bandeau global sous les outils, aligné à droite : accent bleu, fond anthracite translucide, Jost et une seule ligne. Le défilement des textes longs est natif et désactivé avec la réduction des animations. Le bandeau ne prend jamais le focus ; les erreurs priment sur les progressions. Les messages d’une même opération se remplacent, sans empilement de toasts. Les préparations de catalogue indiquent le nombre réel de titres ; les réglages détaillés restent dans la fiche du service.

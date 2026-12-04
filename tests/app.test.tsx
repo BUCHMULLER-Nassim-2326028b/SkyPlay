@@ -83,14 +83,15 @@ describe('TV application flows under native Jest mocks', () => {
       tree.root.findAll(
         (node) => node.props.testID === 'hub-bar' && node.props.onFocus,
       )[0]!;
-    expect(pressable(tree, 'header-search').props.focusable).toBe(false);
-    expect(pressable(tree, 'header-settings').props.focusable).toBe(false);
+    expect(pressable(tree, 'header-menu').props.focusable).toBe(false);
+    expect(pressable(tree, 'header-search')).toBeUndefined();
+    expect(pressable(tree, 'header-settings')).toBeUndefined();
     await act(async () => bar().props.onFocus());
-    expect(pressable(tree, 'header-search').props.focusable).toBe(true);
+    expect(pressable(tree, 'header-menu').props.focusable).toBe(true);
     await act(async () => pressable(tree, 'hero').props.onFocus());
-    expect(pressable(tree, 'header-search').props.focusable).toBe(false);
-    await act(async () => pressable(tree, 'header-search').props.onFocus());
-    expect(pressable(tree, 'header-settings').props.focusable).toBe(false);
+    expect(pressable(tree, 'header-menu').props.focusable).toBe(false);
+    await act(async () => pressable(tree, 'header-menu').props.onFocus());
+    expect(pressable(tree, 'header-menu').props.focusable).toBe(false);
   });
   test('opening content, returning, opening the menu and dismissing it each emit one semantic sound', async () => {
     const previous = Native.NativeModules.SkyPlayInterfaceAudio;
@@ -116,7 +117,8 @@ describe('TV application flows under native Jest mocks', () => {
       await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
       await act(async () => DeviceEventEmitter.emit('skyplayToggleNavigation'));
       expect(play.mock.calls).toEqual([['select'], ['back']]);
-      await act(async () => pressable(tree, 'header-search').props.onPress());
+      await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
       await act(async () => pressable(tree, 'explore-search').props.onFocus());
       play.mockClear();
       await act(async () =>
@@ -288,7 +290,8 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('global panel returns to an auxiliary filter without overwriting the primary entry', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
     await act(async () => pressable(tree, 'explore-search').props.onFocus());
     await act(async () => typeSearch('heures'));
     await act(async () =>
@@ -315,7 +318,8 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('filters are auxiliary targets and cannot replace the remembered primary tile', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
     await act(async () => pressable(tree, 'explore-search').props.onFocus());
     await act(async () => typeSearch('heures'));
     const id = 'org.skyplay.mock.default/les-heures-bleues';
@@ -391,7 +395,8 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('integrated remote keyboard edits the unified search and completes actual suggestions without the system IME', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
     await act(async () => pressable(tree, 'explore-search').props.onFocus());
     expect(searchField().props.focusable).toBe(false);
     expect(
@@ -456,7 +461,8 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('hardware text is captured outside a field and suspended under global navigation', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
     await act(async () => pressable(tree, 'explore-search').props.onFocus());
     await act(async () => typeSearch('NEON'));
     await act(async () =>
@@ -630,13 +636,12 @@ describe('TV application flows under native Jest mocks', () => {
         (node) => node.props.testID === 'hub-bar' && node.props.onFocus,
       )[0]!;
     await act(async () => {
-      pressable(tree, 'header-search').props.onFocus();
-      pressable(tree, 'header-settings').props.onFocus();
+      pressable(tree, 'header-menu').props.onFocus();
       bar().props.onFocus();
       scope().props.onGeometry();
     });
     expect(request).toHaveBeenCalledWith('org.skyplay.mock.default/explore');
-    expect(scope().props.acceptFocus('header-search')).toBe(false);
+    expect(scope().props.acceptFocus('header-menu')).toBe(false);
     expect(scope().props.memory.current.live).toBeUndefined();
     await act(async () =>
       pressable(tree, 'org.skyplay.mock.default/explore').props.onFocus(),
@@ -651,7 +656,7 @@ describe('TV application flows under native Jest mocks', () => {
         node.props.acceptFocus &&
         !node.props.navigatorRef,
     )[0]!;
-    expect(rootScope.props.acceptFocus('header-search')).toBe(true);
+    expect(rootScope.props.acceptFocus('header-menu')).toBe(true);
   });
   test('native tile focus crosses category boundaries without a page-navigation command', async () => {
     await renderApp();
@@ -945,7 +950,8 @@ describe('TV application flows under native Jest mocks', () => {
   });
   test('search always lists the alphabetic catalog, intersects type and query, and restores the selected type', async () => {
     await renderApp();
-    await act(async () => pressable(tree, 'header-search').props.onPress());
+    await act(async () => pressable(tree, 'header-menu').props.onPress());
+    await act(async () => pressable(tree, 'global-nav-search').props.onPress());
     const data = () =>
       tree.root.findAll(
         (node) =>

@@ -41,9 +41,9 @@ class PlaybackActivity : Activity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     position = savedInstanceState?.getLong("position") ?: 0L
     playWhenReady = savedInstanceState?.getBoolean("playing") ?: true
-    view = PlayerView(this).apply { useController = false; isFocusable = true; isSoundEffectsEnabled = false; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) }
+    view = PlayerView(this).apply { setBackgroundColor(android.graphics.Color.BLACK); setShutterBackgroundColor(android.graphics.Color.BLACK); useController = false; isFocusable = true; isSoundEffectsEnabled = false; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) }
     retry = Button(this).apply { setText(R.string.playback_retry); visibility = android.view.View.GONE; isSoundEffectsEnabled = false; setOnClickListener { visibility = android.view.View.GONE; player?.prepare(); player?.play() } }
-    val root = FrameLayout(this)
+    val root = FrameLayout(this).apply {setBackgroundColor(android.graphics.Color.BLACK)}
     root.addView(view, FrameLayout.LayoutParams(-1, -1))
     controls = SkyPlayPlaybackControls(this, source.optString("title", source.getString("label")), source.getString("label"))
     root.addView(controls, FrameLayout.LayoutParams(-1, -1))
@@ -61,7 +61,9 @@ class PlaybackActivity : Activity() {
       controls.attach(playback)
       playback.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
       playback.setHandleAudioBecomingNoisy(true)
-      playback.addListener(object : Player.Listener { override fun onPlayerError(error: PlaybackException) {
+      playback.addListener(object : Player.Listener { override fun onIsPlayingChanged(isPlaying: Boolean) { controls.showControls() }
+        override fun onPlaybackStateChanged(state: Int) { controls.refresh(); if (state == Player.STATE_ENDED) controls.showControls() }
+        override fun onPlayerError(error: PlaybackException) {
         val httpError = generateSequence(error as Throwable) { it.cause }.take(8).filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
         retry.text = if (httpError != null) getString(R.string.playback_http_retry, httpError.responseCode) else getString(R.string.playback_retry)
         retry.visibility = android.view.View.VISIBLE; retry.requestFocus()
@@ -70,6 +72,7 @@ class PlaybackActivity : Activity() {
       playback.seekTo(position); playback.playWhenReady = playWhenReady; playback.prepare()
     }
     controls.showControls()
+    controls.focusPrimary()
   }
   override fun onSaveInstanceState(outState: Bundle) {
     outState.putLong("position", player?.currentPosition ?: position)

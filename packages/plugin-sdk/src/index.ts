@@ -12,6 +12,8 @@ export const RemoteMediaSchema = z
     id: z.string().min(1).max(120),
     title: z.string().min(1).max(150),
     type: z.enum(['movie', 'series']),
+    sourceTypes: z.array(z.string().max(50)).max(12).optional(),
+    languages: z.array(z.string().max(35)).max(12).optional(),
     mediaTypes: z.array(z.enum(['movie', 'series'])).min(1).max(2).optional(),
     year: z.number().int().min(1888).max(2200).optional(),
     durationMinutes: z.number().int().positive().optional(),
@@ -30,8 +32,11 @@ export const RemoteCatalogPageSchema = z
         'Duplicate media IDs',
       ),
     nextCursor: z.string().min(1).max(512).nullable(),
+    pending: z.boolean().optional(),
+    generation: z.string().max(80).optional(),
   })
   .strict();
+export const SnapshotPageSchema = RemoteCatalogPageSchema.omit({pending: true, generation: true});
 export const RemotePlaybackSourceSchema = z
   .object({
     id: z.string().min(1).max(120),
@@ -196,7 +201,7 @@ export const MediaSchema = z.object({
   durationMinutes: z.number().int().positive().nullable(),
   genres: z.array(z.string().max(50)).max(12),
   description: z.string().max(3000),
-  artwork: z.union([z.enum(['orbit', 'dunes', 'forest', 'city', 'ocean', 'moon']), z.object({uri: HttpsUrlSchema}).strict()]).nullable(),
+  artwork: z.union([z.enum(['orbit', 'dunes', 'forest', 'city', 'ocean', 'moon']), z.object({uri: HttpsUrlSchema, fallbackUris: z.array(HttpsUrlSchema).max(3).optional()}).strict()]).nullable(),
   addonId: z.string().optional(),
   sources: z
     .array(SourceSchema)
@@ -262,6 +267,7 @@ export interface RequestContext {
   locale: 'fr' | 'en';
 }
 export interface PluginContext {
+  settings?: {get(id: string): string | boolean | undefined};
   instanceId: string;
   locale: 'fr' | 'en';
 }
@@ -287,3 +293,7 @@ export type {InstalledAddon} from './addons';
 export type {AddonHost, AddonEntrypoint} from './addons';
 export {CatalogQuerySchema, CatalogFiltersSchema} from './catalogQuery';
 export type {CatalogQuery, CatalogFilters} from './catalogQuery';
+
+export * from './metadata';
+
+export * from './snapshots';

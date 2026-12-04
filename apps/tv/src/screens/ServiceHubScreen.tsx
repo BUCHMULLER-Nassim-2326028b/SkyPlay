@@ -19,7 +19,7 @@ import type { CollectionType } from './collectionModel';
 import { fr } from '../configuration/strings';
 
 type Category = NonNullable<HubPosition['serviceCategory']>;
-const categories: Category[] = ['series', 'movies', 'top', 'recent'];
+const allCategories: Category[] = ['series', 'movies', 'top', 'recent'];
 const labels: Record<Category, string> = {
   series: fr.seriesPlural,
   movies: fr.movies,
@@ -47,8 +47,10 @@ export function ServiceHubScreen({
   search,
   collection,
   manage,
+  sorts,
 }: {
   id: string;
+  sorts?: string[];
   position: HubPosition;
   items: CatalogItem[];
   enabled: boolean;
@@ -59,8 +61,9 @@ export function ServiceHubScreen({
   collection: (type?: CollectionType, sort?: HubPosition['catalogSort']) => void;
   manage: () => void;
 }) {
+  const categories = React.useMemo(() => allCategories.filter(category => !sorts || category === 'series' || category === 'movies' || sorts.includes(category === 'top' ? 'note' : 'recent')), [sorts]);
   const [active, setActive] = useState<Category>(
-    position.serviceCategory ?? 'series',
+    categories.includes(position.serviceCategory ?? 'series') ? position.serviceCategory ?? 'series' : 'series',
   );
   const [revision, setRevision] = useState(0);
   const camera = useRef<RailCameraHandle>(null);
@@ -98,7 +101,7 @@ export function ServiceHubScreen({
       },
     );
     return () => listener.remove();
-  }, [id, position]);
+  }, [id, position, categories]);
   const frame = (page: string) => {
     const category = categories.find(item => page === `${id}-${item}`);
     if (!category) return;
@@ -157,7 +160,7 @@ export function ServiceHubScreen({
         renderPage={page => {
           const category = categories.find(item => page === `${id}-${item}`)!;
           return (
-            <ArtworkScope value={category === active}><ServicePage
+            <ArtworkScope value={category === active ? true : Math.abs(categories.indexOf(category) - categories.indexOf(active)) === 1 ? 'preview' : false}><ServicePage
               id={id}
               page={page}
               category={category}
@@ -207,7 +210,7 @@ function ServicePage({
   focused: (id: string) => void;
 }) {
   const query = serviceQuery(category);
-  const remote = usePagedCatalog(query, active, id);
+  const remote = usePagedCatalog(query, active, id, {start: 0, end: 3, lookahead: 0});
   const type =
     category === 'movies' || category === 'series' ? category : undefined;
   const local = items.filter(

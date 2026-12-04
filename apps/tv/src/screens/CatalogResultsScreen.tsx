@@ -1,14 +1,17 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import {ResultTile} from '../components/ResultTile';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
+import type {ViewToken} from 'react-native';
 import type { CatalogItem } from '@skyplay/plugin-sdk';
 import { MetroTile, theme } from '@skyplay/metro-ui';
-import { Button, Copy, MediaCard } from '../components/Primitives';
+import { Button, Copy } from '../components/Primitives';
 import { PhysicalSearchInput } from '../navigation/PhysicalSearchInput';
 import { SearchKeyboard } from '../components/SearchKeyboard';
 import { fr } from '../configuration/strings';
 import type { HubPosition, MediaFilter } from '../navigation/rail';
-import { searchCatalog } from './exploreCatalog';
+import { compareCatalogOrder, searchCatalog } from './exploreCatalog';
 import { searchSuggestions } from './searchSuggestions';
+import type {MetadataWindow} from '../metadata/hooks';
 import {useAddonSearch} from '../addons/useAddonSearch';
 
 const posterWidth = (808 - 16 - 3 * 12) / 4;
@@ -40,17 +43,24 @@ export function CatalogResultsScreen({
   );
   const queryRef = useRef(query);
   const firstKey = useRef<View>(null);
-  const list = useRef<FlatList<CatalogItem>>(null);
+  const list = useRef<FlatList<CatalogItem | null>>(null);
   const initialOffset = useRef(position.scrollOffset);
   const restored = useRef(false);
-  const prefetched = useRef(new Set<string>());
-  const remotePage = useAddonSearch(query, enabled, mediaType === 'all' ? undefined : mediaType === 'movies' ? 'movie' : 'series', serviceId);
+  const [viewportHeight, setViewportHeight] = useState(400);
+  const requesting = useRef(false);
+  const focusedIndex = useRef(-1);
+  const [visible, setVisible] = useState<MetadataWindow>({start: 0, end: 8});
+  const remotePage = useAddonSearch(query, enabled, mediaType === 'all' ? undefined : mediaType === 'movies' ? 'movie' : 'series', serviceId, visible);
+  const deferredQuery = useDeferredValue(query);
   const remoteResults = remotePage.items;
-  const searchableItems = useMemo(() => [...new Map([...items.filter(item => !item.addonId && (!serviceId || item.instanceId === serviceId)), ...remoteResults].map(item => [item.key, item])).values()], [items, remoteResults, serviceId]);
-  const results = useMemo(
-    () => searchCatalog(searchableItems, query, mediaType),
-    [searchableItems, query, mediaType],
-  );
+  const localResults = useMemo(() => searchCatalog(items.filter(item => !item.addonId && (!serviceId || item.instanceId === serviceId)), deferredQuery, mediaType), [items, serviceId, deferredQuery, mediaType]);
+  // Sort original catalogue identities once per page, never when TMDB translates a title.
+  const originalRemote = remotePage.sourceItems ?? remoteResults;
+  const orderedKeys = useMemo(() => [...new Map([...localResults, ...originalRemote].map(item => [item.key, item])).values()].sort(compareCatalogOrder).map(item => item.key), [localResults, originalRemote]);
+  const results = useMemo(() => {
+    const current = new Map([...localResults, ...remoteResults].map(item => [item.key, item]));
+    return orderedKeys.flatMap(key => {const item = current.get(key); return item ? [item] : [];});
+  }, [localResults, remoteResults, orderedKeys]);
   const suggestions = useMemo(
     () =>
       searchSuggestions(
@@ -59,10 +69,47 @@ export function CatalogResultsScreen({
             (!serviceId || item.addonId === serviceId || item.instanceId === serviceId) &&
             (mediaType === 'all' || item.type === (mediaType === 'movies' ? 'movie' : 'series') || !!item.mediaTypes?.includes(mediaType === 'movies' ? 'movie' : 'series')),
         ),
-        query,
+        deferredQuery,
       ),
-    [items, query, mediaType, serviceId],
+    [items, deferredQuery, mediaType, serviceId],
   );
+  const slots = useMemo<Array<CatalogItem | null>>(() => {
+    if (remotePage.settling || (!results.length && remotePage.initialLoading)) return Array.from({length: 8}, () => null);
+    return remotePage.loading && results.length ? [...results, null, null, null, null] : results;
+  }, [results, remotePage.settling, remotePage.initialLoading, remotePage.loading]);
+  const live = useRef({open, query, mediaType, results, remotePage});
+  live.current = {open, query, mediaType, results, remotePage};
+  const openSlot = useCallback((item: CatalogItem) => live.current.open(item), []);
+  useEffect(() => {focusedIndex.current = -1; setVisible({start: 0, end: 8});}, [query, mediaType, serviceId]);
+  const loadNext = useCallback(() => {
+    const state = live.current;
+    if (!enabled || requesting.current || !state.remotePage.hasMore || state.remotePage.loading || state.remotePage.initialLoading || state.remotePage.failed.length) return;
+    requesting.current = true;
+    Promise.resolve(state.remotePage.loadMore()).catch(() => {}).finally(() => {requesting.current = false;});
+  }, [enabled]);
+  const focusSlot = useCallback((index: number) => {
+    focusedIndex.current = index;
+    if (index >= live.current.results.length - 12) loadNext();
+  }, [loadNext]);
+  useEffect(() => {
+    if (!results.length || remotePage.loading || remotePage.initialLoading) return;
+    if (results.length < 8 || focusedIndex.current >= results.length - 12) loadNext();
+  }, [results.length, remotePage.loading, remotePage.initialLoading, remotePage.hasMore, loadNext]);
+  const onViewableItemsChanged = useRef(({viewableItems}: {viewableItems: ViewToken<CatalogItem | null>[]}) => {
+    const indices = viewableItems.filter(item => item.isViewable && item.index !== null).map(item => item.index!);
+    if (!indices.length) return;
+    const start = Math.min(...indices);
+    const end = Math.max(...indices) + 1;
+    const keys = viewableItems.flatMap(item => item.isViewable && item.item ? [item.item.key] : []);
+    setVisible(previous => previous.start === start && previous.end === end && previous.keys?.join() === keys.join() ? previous : {start, end, keys});
+  }).current;
+  useEffect(() => {if (visible.end >= results.length - 12 && results.length) loadNext();}, [visible.end, results.length, remotePage.loading, remotePage.hasMore, loadNext]);
+  const renderSlot = useCallback(({item, index}: {item: CatalogItem | null; index: number}) => <ResultTile item={item} index={index} width={posterWidth} height={posterHeight} artworkEnabled={index >= Math.max(0, visible.start - 4) && index < visible.end + 8} open={openSlot} focus={focusSlot} />, [openSlot, focusSlot, visible.start, visible.end]);
+  useEffect(() => {
+    if (remotePage.initialLoading || !results.length || restored.current) return;
+    const timer = setTimeout(() => {restored.current = true; if (initialOffset.current) list.current?.scrollToOffset({offset: initialOffset.current, animated: false});}, 0);
+    return () => clearTimeout(timer);
+  }, [remotePage.initialLoading, results.length]);
   const changeQuery = useCallback(
     (value: string) => {
       const next = value.slice(0, 80);
@@ -209,23 +256,25 @@ export function CatalogResultsScreen({
               </MetroTile>
             )}
           </View>
-          <Copy style={styles.count}>
-            {fr.exploreResultCount(results.length)}
-          </Copy>
-          {results.length ? (
-            <FlatList
-            ListFooterComponent={remotePage.hasMore ? <Button id="search-more" title={remotePage.loading ? fr.addonBusy : fr.addonNext} onPress={() => remotePage.loadMore()} /> : null}
+          <View style={styles.status} accessibilityLiveRegion="polite"><Copy style={styles.count}>{remotePage.initialLoading ? fr.searchLoading : fr.exploreResultCount(results.length)}</Copy>{!remotePage.initialLoading && remotePage.loading && <Copy style={styles.loadingMore}>{fr.searchLoadingMore}</Copy>}</View>
+          <View style={styles.viewport} onLayout={event => {const height = Math.round(event.nativeEvent.layout.height); if (height > 0) setViewportHeight(height);}}>
+            <FlatList<CatalogItem | null>
+              style={{height: viewportHeight, flex: 0}}
+              ListEmptyComponent={!remotePage.initialLoading ? <View style={styles.empty}><Copy style={styles.emptyTitle}>{remotePage.failed.length ? fr.addonError : items.length ? fr.noResults : fr.emptyTitle}</Copy><Copy style={styles.hint}>{items.length ? fr.searchHint : fr.emptySubtitle}</Copy>{!!remotePage.failed.length && <Button id="search-retry" title={fr.retry} onPress={() => remotePage.loadMore()} />}</View> : null}
               ref={list}
               testID="explore-results"
-              data={results}
+              data={slots}
               numColumns={4}
               initialNumToRender={8}
               maxToRenderPerBatch={4}
               windowSize={3}
               focusable={false}
-              keyExtractor={item => item.key}
+              keyExtractor={(_, index) => `result-slot-${index}`}
               removeClippedSubviews={false}
               showsVerticalScrollIndicator={false}
+              onEndReached={loadNext}
+              onEndReachedThreshold={2}
+              onViewableItemsChanged={onViewableItemsChanged}
               ItemSeparatorComponent={Separator}
               contentContainerStyle={styles.grid}
               columnWrapperStyle={styles.row}
@@ -235,15 +284,15 @@ export function CatalogResultsScreen({
                 index: row,
               })}
               initialScrollIndex={
-                initialOffset.current > 0
+                !remotePage.initialLoading && initialOffset.current > 0
                   ? Math.min(
                       Math.floor(initialOffset.current / rowHeight),
-                      Math.ceil(results.length / 4) - 1,
+                      Math.max(0, Math.ceil(slots.length / 4) - 1),
                     )
                   : undefined
               }
               onContentSizeChange={() => {
-                if (!restored.current) {
+                if (!restored.current && !remotePage.initialLoading && results.length) {
                   restored.current = true;
                   if (initialOffset.current)
                     list.current?.scrollToOffset({
@@ -257,32 +306,9 @@ export function CatalogResultsScreen({
                   position.scrollOffset = event.nativeEvent.contentOffset.y;
               }}
               scrollEventThrottle={100}
-              renderItem={({ item, index }) => (
-                <MediaCard
-                  item={item}
-                  portrait
-                  style={styles.poster}
-                  onPress={() => open(item)}
-                  onFocused={() => {
-                    const key = `${query}:${mediaType}:${results.length}`;
-                    if (index >= results.length - 4 && remotePage.hasMore && !remotePage.loading && !prefetched.current.has(key)) {
-                      prefetched.current.add(key); remotePage.loadMore();
-                    }
-                  }}
-                />
-              )}
+              renderItem={renderSlot}
             />
-          ) : (
-            <View style={styles.empty}>
-              <Copy style={styles.emptyTitle}>
-                {items.length ? fr.noResults : fr.emptyTitle}
-              </Copy>
-              <Copy style={styles.hint}>
-                {items.length ? fr.searchHint : fr.emptySubtitle}
-              </Copy>
-            </View>
-          )}
-          {!results.length && remotePage.hasMore && <Button id="search-more" title={remotePage.loading ? fr.addonBusy : fr.addonNext} onPress={() => remotePage.loadMore()} />}
+          </View>
           {!!remotePage.failed.length && <Copy>{fr.addonError}</Copy>}
         </View>
       </View>
@@ -325,12 +351,14 @@ const styles = StyleSheet.create({
     color: theme.colors.muted,
     maxWidth: 560,
   },
-  results: { width: 808, flex: 1 },
+  results: { width: 808, flex: 1, minHeight: 0 },
+  viewport: {flex: 1, minHeight: 0},
+  status: {height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8},
+  loadingMore: {fontSize: 14, color: theme.colors.dim},
   count: {
     fontSize: 14,
     color: theme.colors.muted,
-    marginTop: 16,
-    marginBottom: 10,
+
     paddingLeft: 8,
   },
   empty: { gap: 24, padding: 28, paddingTop: 56 },

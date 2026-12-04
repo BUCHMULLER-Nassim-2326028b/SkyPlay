@@ -1,5 +1,16 @@
 # Architecture — tranche verticale 0.1
 
+## Présentation progressive du catalogue
+
+La recherche et les collections séparent les pages locales, les identités de tri et les présentations enrichies. Seules les œuvres visibles et une courte anticipation déclenchent le cache de métadonnées et le matching ; le dashboard suspend son enrichissement hors du hub. Les images éloignées restent désactivées et une nouvelle page ne redémarre pas les correspondances déjà admises. La pagination commence avant la dernière rangée, sans bouton de continuation. Les lectures locales évitent la file HTTP et mutualisent la vérification de planification. Voir [ADR 0032](adr/0032-viewport-catalogue-presentation.md).
+
+## Catalogues générés et statut système
+
+Les extensions installées avec `catalogueSnapshot` utilisent `CatalogueScheduler` et `CatalogueStore` : génération séquentielle hors UI, points de reprise, publication atomique dans SQLite et consultation locale par lots. Les fiches et liens gardent leur chemin existant. Le SDK expose la capacité, les contrats et `skyplay.status.publish` ; le bandeau Kotlin global affiche ces messages sans modifier le focus. Cette voie remplace le scraping à la demande pour Anime-Sama 0.7.0 ; les anciens paquets restent compatibles. Voir [ADR 0031](adr/0031-generated-catalogues-and-system-status.md).
+
+Les fiches de reglages des extensions sont rendues depuis les declarations de leurs paquets. Stockage prive atomique, validation native, lecture via SDK et revision de configuration pour les caches. Les politiques de metadonnees appartiennent a SkyPlay par source. Voir [ADR 0029](adr/0029-package-owned-settings.md).
+
+
 ## Charge des images et résolution longue
 
 Le client mutualise les listes et réponses de métadonnées et suspend les abonnements des groupes inactifs. `ArtworkScope` conserve les tuiles tout en suspendant leurs images hors de la catégorie active ; les images autorisées passent par une file de chargement et sont décodées à leur taille affichée. La résolution native dispose de son propre worker, de 180 secondes d'exécution et d'une annulation par identifiant de requête. La fiche affiche son attente dans les épisodes comme dans la vue principale. Voir [ADR 0027](adr/0027-resolution-budgets-artwork-admission.md).
